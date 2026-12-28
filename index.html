@@ -230,10 +230,10 @@
     <section class="section" id="step-3">
       <div class="card">
         <h2>3. Слайды и фоны (16:9)</h2>
-        <p class="desc">Вставьте бесплатный ключ Pexels API (https://www.pexels.com/api/) или оставьте пустым — тогда сервер создаст тёмный фон для теста.</p>
+        <p class="desc">Вариант А: авто-скачивание с <b>Pixabay API</b> (бесплатно). Вариант Б: загрузка <b>своих фото</b> с ПК или телефона.</p>
         <div class="form-grid">
           <div class="field full">
-            <label>Темы для поиска (EN, через запятую)</label>
+            <label>Темы для поиска на Pixabay (EN, через запятую)</label>
             <input type="text" id="slidesKeywords" />
           </div>
           <div class="field">
@@ -241,13 +241,18 @@
             <input type="number" id="slidesCount" min="1" max="100" />
           </div>
           <div class="field">
-            <label>PEXELS_API_KEY (необязательно)</label>
-            <input type="password" id="pexelsKey" placeholder="Оставьте пустым для тёмного фона" />
+            <label>PIXABAY_API_KEY</label>
+            <input type="password" id="pixabayKey" placeholder="Вставьте ваш ключ Pixabay API" />
           </div>
         </div>
         <div class="cloud-box">
-          <button class="btn btn-primary" id="btnGenSlides">🖼 Подготовить слайды (в облаке)</button>
+          <button class="btn btn-primary" id="btnGenSlides">🖼 Скачать слайды с Pixabay</button>
           <div class="cloud-msg" id="slidesMsg">Ожидает запуска.</div>
+        </div>
+        <div class="cloud-box" style="margin-top:10px;">
+          <input type="file" id="customSlidesInput" accept="image/*" multiple style="max-width:260px;" />
+          <button class="btn" id="btnUploadSlides">📤 Загрузить свои фото</button>
+          <div class="cloud-msg" id="customSlidesMsg">Можно выбрать сразу несколько картинок (.jpg, .png, .webp).</div>
         </div>
         <div class="row-actions">
           <button class="btn" data-prev="2">← Назад</button>
@@ -349,7 +354,7 @@
       voiceRate: "-5%",
       slidesKeywords: "dark aesthetic mountains, morning fog, city night, lone runner",
       slidesCount: 20,
-      pexelsKey: "",
+      pixabayKey: "",
       musicVolume: 15,
       bgDim: 45,
       videoRes: "1920x1080",
@@ -482,11 +487,31 @@ First give only the chapter outline. After approval I will ask for each chapter 
           body: JSON.stringify({
             keywords: state.slidesKeywords,
             count: Number(state.slidesCount) || 20,
-            pexels_api_key: state.pexelsKey || ""
+            pixabay_api_key: state.pixabayKey || ""
           })
         });
         const data = await r.json();
         if (!r.ok) throw new Error(data.detail || "Ошибка слайдов");
+        msg.textContent = "✅ " + data.message;
+        state.done[3] = true; saveState(); renderStepper();
+      } catch (e) {
+        msg.textContent = "❌ " + e.message;
+      } finally { btn.disabled = false; }
+    }
+
+    async function uploadCustomSlides() {
+      const base = requireServer(); if (!base) return;
+      const input = document.getElementById("customSlidesInput");
+      if (!input.files || !input.files.length) { toast("Выберите хотя бы одно фото"); return; }
+      const msg = document.getElementById("customSlidesMsg");
+      const btn = document.getElementById("btnUploadSlides");
+      btn.disabled = true; msg.textContent = "Загрузка фото на сервер...";
+      try {
+        const fd = new FormData();
+        for (const f of input.files) fd.append("files", f);
+        const r = await fetch(`${base}/api/slides/upload`, { method: "POST", body: fd });
+        const data = await r.json();
+        if (!r.ok) throw new Error(data.detail || "Ошибка загрузки фото");
         msg.textContent = "✅ " + data.message;
         state.done[3] = true; saveState(); renderStepper();
       } catch (e) {
@@ -555,7 +580,7 @@ First give only the chapter outline. After approval I will ask for each chapter 
     }
 
     function bindInputs() {
-      const ids = ["serverUrl","videoTopic","videoMinutes","chapterCount","scriptText","voiceName","voiceRate","slidesKeywords","slidesCount","pexelsKey","musicVolume","bgDim","videoRes"];
+      const ids = ["serverUrl","videoTopic","videoMinutes","chapterCount","scriptText","voiceName","voiceRate","slidesKeywords","slidesCount","pixabayKey","musicVolume","bgDim","videoRes"];
       ids.forEach(id => {
         const el = document.getElementById(id);
         el.value = state[id] ?? "";
@@ -579,6 +604,7 @@ First give only the chapter outline. After approval I will ask for each chapter 
       document.getElementById("btnPing").addEventListener("click", pingServer);
       document.getElementById("btnGenTTS").addEventListener("click", runTTS);
       document.getElementById("btnGenSlides").addEventListener("click", runSlides);
+      document.getElementById("btnUploadSlides").addEventListener("click", uploadCustomSlides);
       document.getElementById("btnUploadMusic").addEventListener("click", uploadMusic);
       document.getElementById("btnRender").addEventListener("click", startRender);
       document.getElementById("btnDownload").addEventListener("click", () => {
