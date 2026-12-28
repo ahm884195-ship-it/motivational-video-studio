@@ -771,6 +771,7 @@ First give only the chapter outline. After approval I will ask for each chapter 
     }
 
     const SB_URL = "https://sdwzygfyrceklyyrghfi.supabase.co";
+    const SB_DEFAULT_KEY = "sb_publishable_eek6pBOvV5ivE2oahn6-Gg_S2yuc18N";
 
     function sbHeaders(key, extra = {}) {
       const h = { "apikey": key, ...extra };
@@ -779,8 +780,7 @@ First give only the chapter outline. After approval I will ask for each chapter 
     }
 
     async function sbSave() {
-      const key = (document.getElementById("sbKey").value || state.sbKey || "").trim();
-      if (!key) { toast("Вставьте publishable ключ Supabase"); return; }
+      const key = (document.getElementById("sbKey").value || state.sbKey || SB_DEFAULT_KEY).trim();
       state.sbKey = key; saveState();
       try {
         const r = await fetch(`${SB_URL}/rest/v1/studio_settings?id=eq.default`, {
@@ -802,9 +802,8 @@ First give only the chapter outline. After approval I will ask for each chapter 
       }
     }
 
-    async function sbLoad() {
-      const key = (document.getElementById("sbKey").value || state.sbKey || "").trim();
-      if (!key) { toast("Вставьте publishable ключ Supabase"); return; }
+    async function sbLoad(silent = false) {
+      const key = (document.getElementById("sbKey").value || state.sbKey || SB_DEFAULT_KEY).trim();
       state.sbKey = key; saveState();
       try {
         const r = await fetch(`${SB_URL}/rest/v1/studio_settings?id=eq.default&select=*`, {
@@ -812,17 +811,25 @@ First give only the chapter outline. After approval I will ask for each chapter 
         });
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         const rows = await r.json();
-        if (!rows || !rows.length) { toast("В облаке пока пусто"); return; }
+        if (!rows || !rows.length) { if (!silent) toast("В облаке пока пусто"); return; }
         const row = rows[0];
         if (row.data && typeof row.data === "object") {
           state = { ...structuredClone(DEFAULT_STATE), ...row.data, sbKey: key };
         }
         if (row.server_url) state.serverUrl = row.server_url;
         saveState();
-        toast("✅ Настройки загружены из Supabase!");
-        location.reload();
+        if (silent) {
+          bindInputs();
+          renderStepper();
+          renderTextTools();
+          updateOutputs();
+          if (state.serverUrl) pingServer();
+        } else {
+          toast("✅ Настройки загружены из Supabase!");
+          location.reload();
+        }
       } catch (e) {
-        toast("❌ Ошибка Supabase: " + e.message);
+        if (!silent) toast("❌ Ошибка Supabase: " + e.message);
       }
     }
 
