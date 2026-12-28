@@ -771,19 +771,23 @@ First give only the chapter outline. After approval I will ask for each chapter 
 
     const SB_URL = "https://sdwzygfyrceklyyrghfi.supabase.co";
 
+    function sbHeaders(key, extra = {}) {
+      const h = { "apikey": key, ...extra };
+      if (key.startsWith("eyJ")) h["Authorization"] = `Bearer ${key}`;
+      return h;
+    }
+
     async function sbSave() {
       const key = (document.getElementById("sbKey").value || state.sbKey || "").trim();
-      if (!key) { toast("Вставьте publishable / anon ключ Supabase"); return; }
+      if (!key) { toast("Вставьте publishable ключ Supabase"); return; }
       state.sbKey = key; saveState();
       try {
         const r = await fetch(`${SB_URL}/rest/v1/studio_settings?id=eq.default`, {
           method: "PATCH",
-          headers: {
+          headers: sbHeaders(key, {
             "Content-Type": "application/json",
-            "apikey": key,
-            "Authorization": `Bearer ${key}`,
             "Prefer": "return=minimal"
-          },
+          }),
           body: JSON.stringify({
             server_url: apiBase(),
             data: state,
@@ -799,14 +803,11 @@ First give only the chapter outline. After approval I will ask for each chapter 
 
     async function sbLoad() {
       const key = (document.getElementById("sbKey").value || state.sbKey || "").trim();
-      if (!key) { toast("Вставьте publishable / anon ключ Supabase"); return; }
+      if (!key) { toast("Вставьте publishable ключ Supabase"); return; }
       state.sbKey = key; saveState();
       try {
         const r = await fetch(`${SB_URL}/rest/v1/studio_settings?id=eq.default&select=*`, {
-          headers: {
-            "apikey": key,
-            "Authorization": `Bearer ${key}`
-          }
+          headers: sbHeaders(key)
         });
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         const rows = await r.json();
