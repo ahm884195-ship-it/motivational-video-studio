@@ -1,0 +1,885 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Video Studio — Конструктор 30-мин мотивирующих видео (EN)</title>
+  <style>
+    :root {
+      --bg: #0f1115;
+      --panel: #161922;
+      --panel-2: #1d212d;
+      --border: #2a3040;
+      --text: #eef1f7;
+      --muted: #9aa3b2;
+      --accent: #6c8cff;
+      --accent-hover: #839eff;
+      --success: #34d399;
+      --warn: #fbbf24;
+      --radius: 12px;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+
+    .container {
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 24px 16px 64px;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 20px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    header h1 {
+      margin: 0;
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    header p {
+      margin: 4px 0 0;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .header-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .stepper {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 8px;
+      margin-bottom: 20px;
+    }
+
+    @media (max-width: 760px) {
+      .stepper { grid-template-columns: repeat(2, 1fr); }
+    }
+
+    .step-tab {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      border-radius: 10px;
+      padding: 10px 12px;
+      cursor: pointer;
+      text-align: left;
+      transition: all 0.15s ease;
+    }
+
+    .step-tab:hover { border-color: #3f4861; color: var(--text); }
+    .step-tab.active {
+      background: var(--panel-2);
+      border-color: var(--accent);
+      color: var(--text);
+    }
+    .step-tab.done .step-num {
+      background: rgba(52, 211, 153, 0.18);
+      color: var(--success);
+      border-color: rgba(52, 211, 153, 0.4);
+    }
+
+    .step-num {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: rgba(108, 140, 255, 0.15);
+      color: var(--accent);
+      border: 1px solid rgba(108, 140, 255, 0.3);
+      margin-bottom: 4px;
+    }
+
+    .step-title {
+      display: block;
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      margin-bottom: 16px;
+    }
+
+    .section { display: none; }
+    .section.active { display: block; }
+
+    .card h2 {
+      margin: 0 0 6px;
+      font-size: 18px;
+    }
+
+    .card .desc {
+      margin: 0 0 16px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .options-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+
+    .option-card {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .option-card:hover { border-color: #46506b; }
+    .option-card.selected {
+      border-color: var(--accent);
+      background: rgba(108, 140, 255, 0.08);
+    }
+
+    .option-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 4px;
+    }
+
+    .option-name {
+      font-size: 14px;
+      font-weight: 600;
+    }
+
+    .badge {
+      font-size: 11px;
+      padding: 2px 6px;
+      border-radius: 999px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .badge-free {
+      background: rgba(52, 211, 153, 0.15);
+      color: var(--success);
+    }
+
+    .badge-paid {
+      background: rgba(251, 191, 36, 0.15);
+      color: var(--warn);
+    }
+
+    .option-meta {
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+
+    .option-link {
+      font-size: 12px;
+      color: var(--accent);
+      text-decoration: none;
+    }
+    .option-link:hover { text-decoration: underline; }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    @media (max-width: 700px) {
+      .form-grid { grid-template-columns: 1fr; }
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .field.full { grid-column: 1 / -1; }
+
+    label {
+      font-size: 12px;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    input[type="text"],
+    input[type="number"],
+    select,
+    textarea {
+      width: 100%;
+      background: #10131a;
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 9px 11px;
+      font-size: 13px;
+      font-family: inherit;
+    }
+
+    textarea {
+      min-height: 110px;
+      resize: vertical;
+      line-height: 1.45;
+    }
+
+    input:focus, select:focus, textarea:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+
+    .output-box {
+      background: #0b0d12;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12px;
+      color: #dbeafe;
+      white-space: pre-wrap;
+      word-break: break-word;
+      margin-top: 8px;
+      max-height: 240px;
+      overflow-y: auto;
+    }
+
+    .btn {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 8px 13px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .btn:hover { border-color: #46506b; }
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #0b0d12;
+    }
+    .btn-primary:hover {
+      background: var(--accent-hover);
+      border-color: var(--accent-hover);
+    }
+
+    .row-actions {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 16px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+    }
+
+    .check-done {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      cursor: pointer;
+      color: var(--text);
+    }
+
+    .check-done input { width: 16px; height: 16px; accent-color: var(--success); }
+
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      background: #1d2433;
+      border: 1px solid var(--accent);
+      color: var(--text);
+      padding: 10px 14px;
+      border-radius: 10px;
+      font-size: 13px;
+      opacity: 0;
+      transform: translateY(8px);
+      pointer-events: none;
+      transition: all 0.2s ease;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+      gap: 10px;
+      margin-top: 12px;
+    }
+    .summary-item {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      font-size: 12px;
+    }
+    .summary-item b { display: block; color: var(--muted); font-size: 11px; margin-bottom: 3px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Motivational Video Studio</h1>
+        <p>Пошаговый конструктор 30-минутных мотивирующих видео (EN) • сохранение в браузере</p>
+      </div>
+      <div class="header-actions">
+        <button class="btn" id="btnExportJson">Скачать project.json</button>
+        <button class="btn" id="btnReset">Сбросить</button>
+      </div>
+    </header>
+
+    <div class="stepper" id="stepper"></div>
+
+    <!-- STEP 1: TEXT -->
+    <section class="section active" id="step-1">
+      <div class="card">
+        <h2>1. Текст (сценарий на английском)</h2>
+        <p class="desc">Выберите нейросеть для генерации текста (~3 500–4 500 слов на 30 минут). Лучше генерировать частями по 6–8 глав.</p>
+        <div class="options-grid" data-group="textTool"></div>
+
+        <div class="form-grid">
+          <div class="field full">
+            <label>Тема видео</label>
+            <input type="text" id="videoTopic" placeholder="Например: Discipline Over Motivation — Morning Focus" />
+          </div>
+          <div class="field">
+            <label>Длительность (минут)</label>
+            <input type="number" id="videoMinutes" min="5" max="120" value="30" />
+          </div>
+          <div class="field">
+            <label>Количество глав</label>
+            <input type="number" id="chapterCount" min="3" max="12" value="6" />
+          </div>
+          <div class="field full">
+            <label>Готовый промпт для генерации структуры и глав (EN)</label>
+            <div class="output-box" id="textPromptOut"></div>
+            <div style="margin-top:8px;">
+              <button class="btn" data-copy="textPromptOut">Копировать промпт</button>
+            </div>
+          </div>
+          <div class="field full">
+            <label>Сценарий (вставьте готовый текст на английском)</label>
+            <textarea id="scriptText" placeholder="Paste your English motivational script here..."></textarea>
+          </div>
+        </div>
+
+        <div class="row-actions">
+          <label class="check-done"><input type="checkbox" data-done="1" /> Шаг 1 выполнен</label>
+          <button class="btn btn-primary" data-next="2">Далее: Озвучка →</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- STEP 2: VOICE -->
+    <section class="section" id="step-2">
+      <div class="card">
+        <h2>2. Озвучка (Voiceover, EN)</h2>
+        <p class="desc">Выберите сервис/модель. Для бесплатного старта оптимален Edge TTS: сразу создаёт audio.mp3 и subtitles.srt.</p>
+        <div class="options-grid" data-group="voiceTool"></div>
+
+        <div class="form-grid">
+          <div class="field">
+            <label>Голос (для Edge TTS / пример)</label>
+            <select id="voiceName">
+              <option value="en-US-AndrewNeural">en-US-AndrewNeural (глубокий, спокойный)</option>
+              <option value="en-US-ChristopherNeural">en-US-ChristopherNeural (уверенный, мужской)</option>
+              <option value="en-US-BrianNeural">en-US-BrianNeural (тёплый, нарратор)</option>
+              <option value="en-US-EricNeural">en-US-EricNeural (ровный, чёткий)</option>
+              <option value="en-US-AvaNeural">en-US-AvaNeural (женский, естественный)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Темп речи (rate)</label>
+            <select id="voiceRate">
+              <option value="-10%">-10% (медленнее, кинематографично)</option>
+              <option value="-5%" selected>-5% (оптимально для мотивации)</option>
+              <option value="+0%">0% (обычный)</option>
+            </select>
+          </div>
+          <div class="field full">
+            <label>Готовая команда для генерации озвучки и субтитров</label>
+            <div class="output-box" id="voiceCmdOut"></div>
+            <div style="margin-top:8px;">
+              <button class="btn" data-copy="voiceCmdOut">Копировать команду</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="row-actions">
+          <button class="btn" data-prev="1">← Назад</button>
+          <label class="check-done"><input type="checkbox" data-done="2" /> Шаг 2 выполнен</label>
+          <button class="btn btn-primary" data-next="3">Далее: Слайды →</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- STEP 3: SLIDES -->
+    <section class="section" id="step-3">
+      <div class="card">
+        <h2>3. Слайды и фоны (16:9)</h2>
+        <p class="desc">Не обязательно делать 180 картинок: 20–30 сильных фото или 10–15 видеофонов с показом 30–60 сек смотрятся отлично.</p>
+        <div class="options-grid" data-group="slidesTool"></div>
+
+        <div class="form-grid">
+          <div class="field full">
+            <label>Темы / ключевые слова для поиска или AI-промпта (EN)</label>
+            <input type="text" id="slidesKeywords" value="dark aesthetic mountains, morning fog, city night, lone runner, ocean waves, discipline" />
+          </div>
+          <div class="field">
+            <label>Количество слайдов</label>
+            <input type="number" id="slidesCount" min="5" max="200" value="30" />
+          </div>
+          <div class="field">
+            <label>Секунд на один слайд (расчёт)</label>
+            <input type="number" id="slideDuration" min="5" max="120" value="60" readonly />
+          </div>
+          <div class="field full">
+            <label>Готовый промпт / поисковый запрос для фонов</label>
+            <div class="output-box" id="slidesPromptOut"></div>
+            <div style="margin-top:8px;">
+              <button class="btn" data-copy="slidesPromptOut">Копировать</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="row-actions">
+          <button class="btn" data-prev="2">← Назад</button>
+          <label class="check-done"><input type="checkbox" data-done="3" /> Шаг 3 выполнен</label>
+          <button class="btn btn-primary" data-next="4">Далее: Музыка →</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- STEP 4: MUSIC -->
+    <section class="section" id="step-4">
+      <div class="card">
+        <h2>4. Фоновая музыка (30 мин, без АП)</h2>
+        <p class="desc">Соберите плейлист из 6–10 инструментальных треков или сгенерируйте несколько треков и зациклите с плавным сведением.</p>
+        <div class="options-grid" data-group="musicTool"></div>
+
+        <div class="form-grid">
+          <div class="field">
+            <label>Настроение / стиль</label>
+            <select id="musicMood">
+              <option value="cinematic ambient, inspiring piano, soft strings, no vocals">Кинематографичный эмбиент + пианино</option>
+              <option value="epic orchestral motivational instrumental, slow build, no vocals">Эпический оркестровый (без вокала)</option>
+              <option value="calm dark lo-fi focus instrumental, subtle rain, no vocals">Спокойный тёмный lo-fi для фокуса</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Громкость музыки под голосом (%)</label>
+            <input type="number" id="musicVolume" min="5" max="40" value="15" />
+          </div>
+          <div class="field full">
+            <label>Запрос / промпт для генерации трека (Suno / поиск на стоках)</label>
+            <div class="output-box" id="musicPromptOut"></div>
+            <div style="margin-top:8px;">
+              <button class="btn" data-copy="musicPromptOut">Копировать промпт</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="row-actions">
+          <button class="btn" data-prev="3">← Назад</button>
+          <label class="check-done"><input type="checkbox" data-done="4" /> Шаг 4 выполнен</label>
+          <button class="btn btn-primary" data-next="5">Далее: Сборка →</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- STEP 5: ASSEMBLY -->
+    <section class="section" id="step-5">
+      <div class="card">
+        <h2>5. Сборка и рендер (output.mp4)</h2>
+        <p class="desc">Выберите способ финальной сборки: автоматически через FFmpeg/Python или вручную в CapCut/DaVinci.</p>
+        <div class="options-grid" data-group="assemblyTool"></div>
+
+        <div class="form-grid">
+          <div class="field">
+            <label>Затемнение фона (%)</label>
+            <input type="number" id="bgDim" min="0" max="80" value="45" />
+          </div>
+          <div class="field">
+            <label>Разрешение</label>
+            <select id="videoRes">
+              <option value="1920x1080">1920×1080 (Full HD 16:9)</option>
+              <option value="1280x720">1280×720 (HD 16:9, быстрее рендер)</option>
+              <option value="3840x2160">3840×2160 (4K 16:9)</option>
+            </select>
+          </div>
+          <div class="field full">
+            <label>Итоговый план / команда сборки</label>
+            <div class="output-box" id="assemblyOut"></div>
+            <div style="margin-top:8px;">
+              <button class="btn" data-copy="assemblyOut">Копировать инструкцию</button>
+            </div>
+          </div>
+        </div>
+
+        <h3 style="margin:18px 0 6px; font-size:15px;">Сводка проекта</h3>
+        <div class="summary-grid" id="summaryGrid"></div>
+
+        <div class="row-actions">
+          <button class="btn" data-prev="4">← Назад</button>
+          <label class="check-done"><input type="checkbox" data-done="5" /> Шаг 5 выполнен</label>
+          <button class="btn btn-primary" id="btnExportJson2">Скачать project.json</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const OPTIONS = {
+      textTool: [
+        { id: "chatgpt", name: "ChatGPT", badge: "free", desc: "Бесплатный тариф, хорошо пишет главы и списки.", url: "https://chatgpt.com" },
+        { id: "claude", name: "Claude", badge: "free", desc: "Естественный английский, меньше клише.", url: "https://claude.ai" },
+        { id: "gemini", name: "Gemini", badge: "free", desc: "Удобен для больших объёмов и структуры.", url: "https://gemini.google.com" }
+      ],
+      voiceTool: [
+        { id: "edge-tts", name: "Edge TTS (Python)", badge: "free", desc: "Бесплатно, без лимитов, сразу mp3 + srt.", url: "https://github.com/rany2/edge-tts" },
+        { id: "kokoro", name: "Kokoro TTS", badge: "free", desc: "Open-source локальная модель хорошего качества.", url: "https://huggingface.co/hexgrad/Kokoro-82M" },
+        { id: "aistudio", name: "Google AI Studio", badge: "free", desc: "Бесплатные квоты TTS (если доступно).", url: "https://aistudio.google.com" },
+        { id: "elevenlabs", name: "ElevenLabs", badge: "paid", desc: "Эталон эмоций для мотивации (платно).", url: "https://elevenlabs.io" },
+        { id: "openai-tts", name: "OpenAI TTS", badge: "paid", desc: "Стабильное качество на длинных текстах.", url: "https://platform.openai.com" }
+      ],
+      slidesTool: [
+        { id: "pexels", name: "Pexels", badge: "free", desc: "Лучший сток фото/видео 16:9 + бесплатный API.", url: "https://www.pexels.com" },
+        { id: "pixabay", name: "Pixabay", badge: "free", desc: "Фото и короткие видеофоны без АП.", url: "https://pixabay.com" },
+        { id: "unsplash", name: "Unsplash", badge: "free", desc: "Очень качественные атмосферные фото.", url: "https://unsplash.com" },
+        { id: "ideogram", name: "Ideogram AI", badge: "free", desc: "AI-картинки в едином стиле (дневные кредиты).", url: "https://ideogram.ai" },
+        { id: "leonardo", name: "Leonardo AI", badge: "free", desc: "AI-генерация фонов (дневные кредиты).", url: "https://leonardo.ai" }
+      ],
+      musicTool: [
+        { id: "yt-audio", name: "YouTube Audio Library", badge: "free", desc: "Самый безопасный вариант для монетизации.", url: "https://studio.youtube.com" },
+        { id: "pixabay-music", name: "Pixabay Music", badge: "free", desc: "Много кинематографичных инструменталов.", url: "https://pixabay.com/music/" },
+        { id: "suno", name: "Suno AI", badge: "free", desc: "Свои треки по промпту (дневные кредиты).", url: "https://suno.com" },
+        { id: "udio", name: "Udio", badge: "free", desc: "Альтернатива Suno для фоновых треков.", url: "https://www.udio.com" },
+        { id: "epidemic", name: "Epidemic Sound", badge: "paid", desc: "Премиум-библиотека по подписке.", url: "https://www.epidemicsound.com" }
+      ],
+      assemblyTool: [
+        { id: "ffmpeg", name: "Python + FFmpeg", badge: "free", desc: "Полная автоматизация: скрипт сам собирает mp4.", url: "https://ffmpeg.org" },
+        { id: "capcut", name: "CapCut Desktop", badge: "free", desc: "Удобно вручную, есть автосубтитры.", url: "https://www.capcut.com" },
+        { id: "davinci", name: "DaVinci Resolve", badge: "free", desc: "Мощный бесплатный видеоредактор.", url: "https://www.blackmagicdesign.com/products/davinciresolve" }
+      ]
+    };
+
+    const STEPS = [
+      { n: 1, title: "Текст (EN)" },
+      { n: 2, title: "Озвучка" },
+      { n: 3, title: "Слайды" },
+      { n: 4, title: "Музыка" },
+      { n: 5, title: "Сборка" }
+    ];
+
+    const DEFAULT_STATE = {
+      activeStep: 1,
+      done: { 1: false, 2: false, 3: false, 4: false, 5: false },
+      textTool: "claude",
+      voiceTool: "edge-tts",
+      slidesTool: "pexels",
+      musicTool: "yt-audio",
+      assemblyTool: "ffmpeg",
+      videoTopic: "Discipline Over Motivation — Calm Daily Focus",
+      videoMinutes: 30,
+      chapterCount: 6,
+      scriptText: "",
+      voiceName: "en-US-AndrewNeural",
+      voiceRate: "-5%",
+      slidesKeywords: "dark aesthetic mountains, morning fog, city night, lone runner, ocean waves, discipline",
+      slidesCount: 30,
+      musicMood: "cinematic ambient, inspiring piano, soft strings, no vocals",
+      musicVolume: 15,
+      bgDim: 45,
+      videoRes: "1920x1080"
+    };
+
+    const STORAGE_KEY = "motivational_video_studio_v1";
+    let state = loadState();
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return structuredClone(DEFAULT_STATE);
+        return { ...structuredClone(DEFAULT_STATE), ...JSON.parse(raw) };
+      } catch {
+        return structuredClone(DEFAULT_STATE);
+      }
+    }
+
+    function saveState() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      setTimeout(() => el.classList.remove("show"), 1800);
+    }
+
+    function renderStepper() {
+      const el = document.getElementById("stepper");
+      el.innerHTML = STEPS.map(s => `
+        <button class="step-tab ${state.activeStep === s.n ? "active" : ""} ${state.done[s.n] ? "done" : ""}" data-step="${s.n}">
+          <span class="step-num">${state.done[s.n] ? "✓ " : ""}Шаг ${s.n}</span>
+          <span class="step-title">${s.title}</span>
+        </button>
+      `).join("");
+
+      el.querySelectorAll(".step-tab").forEach(btn => {
+        btn.addEventListener("click", () => goToStep(Number(btn.dataset.step)));
+      });
+    }
+
+    function renderOptionGroups() {
+      document.querySelectorAll(".options-grid[data-group]").forEach(grid => {
+        const group = grid.dataset.group;
+        const items = OPTIONS[group] || [];
+        grid.innerHTML = items.map(item => `
+          <div class="option-card ${state[group] === item.id ? "selected" : ""}" data-group="${group}" data-id="${item.id}">
+            <div class="option-top">
+              <span class="option-name">${item.name}</span>
+              <span class="badge ${item.badge === "free" ? "badge-free" : "badge-paid"}">${item.badge === "free" ? "FREE" : "PAID"}</span>
+            </div>
+            <div class="option-meta">${item.desc}</div>
+            <a class="option-link" href="${item.url}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">Открыть сайт ↗</a>
+          </div>
+        `).join("");
+
+        grid.querySelectorAll(".option-card").forEach(card => {
+          card.addEventListener("click", () => {
+            state[group] = card.dataset.id;
+            saveState();
+            renderOptionGroups();
+            updateOutputs();
+          });
+        });
+      });
+    }
+
+    function goToStep(n) {
+      state.activeStep = n;
+      saveState();
+      document.querySelectorAll(".section").forEach(sec => sec.classList.remove("active"));
+      document.getElementById(`step-${n}`).classList.add("active");
+      renderStepper();
+      updateOutputs();
+    }
+
+    function findName(group, id) {
+      return (OPTIONS[group].find(x => x.id === id) || {}).name || id;
+    }
+
+    function updateOutputs() {
+      const mins = Math.max(1, Number(state.videoMinutes) || 30);
+      const chapters = Math.max(1, Number(state.chapterCount) || 6);
+      const totalWords = mins * 130;
+      const perChapter = Math.round(totalWords / chapters);
+
+      document.getElementById("textPromptOut").textContent =
+`Write a calm, deeply motivating English narration script about: "${state.videoTopic}".
+Total length: ~${totalWords} words (~${mins} minutes spoken at a slow, deliberate pace).
+Structure: ${chapters} chapters (~${perChapter} words each).
+Tone: grounded, stoic, inspiring, short clear sentences suitable for voiceover and subtitles.
+First give me only the chapter outline (titles + 1-line summary). After I approve, I will ask for Chapter 1, Chapter 2, etc. one by one.`;
+
+      if (state.voiceTool === "edge-tts") {
+        document.getElementById("voiceCmdOut").textContent =
+`pip install edge-tts
+edge-tts --voice "${state.voiceName}" --rate="${state.voiceRate}" \\
+  --file script.txt \\
+  --write-media audio.mp3 \\
+  --write-subtitles subtitles.srt`;
+      } else if (state.voiceTool === "kokoro") {
+        document.getElementById("voiceCmdOut").textContent =
+`# Kokoro TTS (локально, бесплатно)
+# Подходит для офлайн-генерации из script.txt
+# Рекомендуемый формат на выходе: audio.wav / audio.mp3 (~${mins} мин)`;
+      } else {
+        document.getElementById("voiceCmdOut").textContent =
+`# Выбран сервис: ${findName("voiceTool", state.voiceTool)}
+# 1. Разбейте script.txt на главы (${chapters} шт., ~${perChapter} слов)
+# 2. Сгенерируйте озвучку по главам и склейте в audio.mp3
+# 3. Сохраните субтитры в subtitles.srt`;
+      }
+
+      const slidesCount = Math.max(1, Number(state.slidesCount) || 30);
+      const secPerSlide = Math.max(5, Math.round((mins * 60) / slidesCount));
+      document.getElementById("slideDuration").value = secPerSlide;
+
+      if (["pexels", "pixabay", "unsplash"].includes(state.slidesTool)) {
+        document.getElementById("slidesPromptOut").textContent =
+`Источник: ${findName("slidesTool", state.slidesTool)} (16:9, горизонтальные)
+Темы для поиска: ${state.slidesKeywords}
+Скачать: ${slidesCount} фото/видеофонов (по ~${secPerSlide} сек на слайд) в папку assets/slides/`;
+      } else {
+        document.getElementById("slidesPromptOut").textContent =
+`Источник: ${findName("slidesTool", state.slidesTool)}
+AI Prompt: cinematic moody landscape, ${state.slidesKeywords}, minimalist composition, soft volumetric light, dark shadows for readable white text, 16:9 aspect ratio, photorealistic, no text, no watermark.
+Нужно: ${slidesCount} изображений (~${secPerSlide} сек на слайд).`;
+      }
+
+      document.getElementById("musicPromptOut").textContent =
+`Источник: ${findName("musicTool", state.musicTool)}
+Стиль / промпт: ${state.musicMood}
+Длительность: собрать микс на ${mins} мин (6–8 треков по 3–4 мин, плавный crossfade)
+Громкость фона относительно голоса: ${state.musicVolume}%`;
+
+      const volFactor = (Number(state.musicVolume) / 100).toFixed(2);
+      const dimAlpha = (Number(state.bgDim) / 100).toFixed(2);
+      if (state.assemblyTool === "ffmpeg") {
+        document.getElementById("assemblyOut").textContent =
+`# Автосборка через FFmpeg (базовая схема)
+# 1. Подготовьте папку проекта: script.txt, audio.mp3, subtitles.srt, music.mp3, assets/slides/*.jpg
+# 2. Смешайте голос и тихую музыку (${state.musicVolume}%):
+ffmpeg -i audio.mp3 -stream_loop -1 -i music.mp3 \\
+  -filter_complex "[1:a]volume=${volFactor}[m];[0:a][m]amix=inputs=2:duration=first" \\
+  -c:a aac -b:a 192k mixed_audio.m4a
+
+# 3. Наложите слайд-шоу (${state.videoRes}, ~${secPerSlide}s/слайд), затемнение (${state.bgDim}%) и субтитры:
+# (На следующем этапе добавим готовый build_video.py под вашу папку assets/slides/)
+# Затемнение: drawbox=color=black@${dimAlpha}:t=fill`;
+      } else {
+        document.getElementById("assemblyOut").textContent =
+`# Сборка вручную в ${findName("assemblyTool", state.assemblyTool)}
+1. Создать проект ${state.videoRes} (16:9, 30 fps)
+2. На дорожку 1: ${slidesCount} слайдов по ~${secPerSlide} сек (мягкий переход + лёгкий зум)
+3. Затемнить фон на ${state.bgDim}%
+4. На дорожку 2: audio.mp3 (голос, 100%)
+5. На дорожку 3: music.mp3 (фон, ~${state.musicVolume}%)
+6. Импортировать subtitles.srt, выбрать крупный читаемый шрифт и рендерить в MP4.`;
+      }
+
+      document.getElementById("summaryGrid").innerHTML = `
+        <div class="summary-item"><b>Текст</b>${findName("textTool", state.textTool)} (~${totalWords} слов)</div>
+        <div class="summary-item"><b>Озвучка</b>${findName("voiceTool", state.voiceTool)} (${state.voiceName})</div>
+        <div class="summary-item"><b>Слайды</b>${findName("slidesTool", state.slidesTool)} (${slidesCount} шт. × ${secPerSlide}с)</div>
+        <div class="summary-item"><b>Музыка</b>${findName("musicTool", state.musicTool)} (${state.musicVolume}%)</div>
+        <div class="summary-item"><b>Сборка</b>${findName("assemblyTool", state.assemblyTool)} (${state.videoRes})</div>
+      `;
+    }
+
+    function bindInputs() {
+      const map = [
+        ["videoTopic", "videoTopic"],
+        ["videoMinutes", "videoMinutes"],
+        ["chapterCount", "chapterCount"],
+        ["scriptText", "scriptText"],
+        ["voiceName", "voiceName"],
+        ["voiceRate", "voiceRate"],
+        ["slidesKeywords", "slidesKeywords"],
+        ["slidesCount", "slidesCount"],
+        ["musicMood", "musicMood"],
+        ["musicVolume", "musicVolume"],
+        ["bgDim", "bgDim"],
+        ["videoRes", "videoRes"]
+      ];
+      map.forEach(([id, key]) => {
+        const el = document.getElementById(id);
+        el.value = state[key];
+        el.addEventListener("input", () => {
+          state[key] = el.value;
+          saveState();
+          updateOutputs();
+        });
+        el.addEventListener("change", () => {
+          state[key] = el.value;
+          saveState();
+          updateOutputs();
+        });
+      });
+
+      document.querySelectorAll("input[data-done]").forEach(cb => {
+        const step = Number(cb.dataset.done);
+        cb.checked = !!state.done[step];
+        cb.addEventListener("change", () => {
+          state.done[step] = cb.checked;
+          saveState();
+          renderStepper();
+        });
+      });
+
+      document.querySelectorAll("[data-next]").forEach(b => b.addEventListener("click", () => goToStep(Number(b.dataset.next))));
+      document.querySelectorAll("[data-prev]").forEach(b => b.addEventListener("click", () => goToStep(Number(b.dataset.prev))));
+
+      document.querySelectorAll("[data-copy]").forEach(b => {
+        b.addEventListener("click", async () => {
+          const text = document.getElementById(b.dataset.copy).textContent;
+          try {
+            await navigator.clipboard.writeText(text);
+            showToast("Скопировано в буфер");
+          } catch {
+            showToast("Не удалось скопировать — выделите текст вручную");
+          }
+        });
+      });
+
+      const exportFn = () => {
+        const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = "project.json";
+        a.click();
+        URL.revokeObjectURL(a.href);
+        showToast("Скачан project.json");
+      };
+      document.getElementById("btnExportJson").addEventListener("click", exportFn);
+      document.getElementById("btnExportJson2").addEventListener("click", exportFn);
+
+      document.getElementById("btnReset").addEventListener("click", () => {
+        state = structuredClone(DEFAULT_STATE);
+        saveState();
+        bindAllValues();
+        renderOptionGroups();
+        goToStep(1);
+        showToast("Настройки сброшены");
+      });
+    }
+
+    function bindAllValues() {
+      ["videoTopic","videoMinutes","chapterCount","scriptText","voiceName","voiceRate","slidesKeywords","slidesCount","musicMood","musicVolume","bgDim","videoRes"]
+        .forEach(id => { document.getElementById(id).value = state[id]; });
+      document.querySelectorAll("input[data-done]").forEach(cb => { cb.checked = !!state.done[Number(cb.dataset.done)]; });
+    }
+
+    renderStepper();
+    renderOptionGroups();
+    bindInputs();
+    goToStep(state.activeStep);
+  </script>
+</body>
+</html>
