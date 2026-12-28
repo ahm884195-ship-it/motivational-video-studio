@@ -182,6 +182,23 @@
             <textarea id="scriptText" placeholder="Paste your English script here..."></textarea>
           </div>
         </div>
+        <div class="form-grid" style="margin-top:12px;">
+          <div class="field">
+            <label>Провайдер автогенерации текста (FREE API)</label>
+            <select id="scriptProvider">
+              <option value="gemini">Google Gemini (aistudio.google.com/apikey)</option>
+              <option value="groq">Groq Llama 3.3 (console.groq.com/keys)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>API-ключ для автогенерации текста</label>
+            <input type="password" id="scriptApiKey" placeholder="Вставьте бесплатный ключ Gemini или Groq" />
+          </div>
+        </div>
+        <div class="cloud-box">
+          <button class="btn btn-primary" id="btnGenScript">✍️ Сгенерировать сценарий (в облаке)</button>
+          <div class="cloud-msg" id="scriptMsg">Сам напишет сценарий на английском и вставит в поле ниже.</div>
+        </div>
         <div class="row-actions">
           <label class="check-inline"><input type="checkbox" data-done="1" /> Шаг 1 готов</label>
           <button class="btn btn-primary" data-next="2">Далее: Озвучка →</button>
@@ -373,9 +390,10 @@
 
   <script>
     const TEXT_TOOLS = [
-      { id: "chatgpt", name: "ChatGPT", badge: "free", desc: "Бесплатный тариф.", url: "https://chatgpt.com" },
-      { id: "claude", name: "Claude", badge: "free", desc: "Естественный английский.", url: "https://claude.ai" },
-      { id: "gemini", name: "Gemini", badge: "free", desc: "Удобен для длинных глав.", url: "https://gemini.google.com" }
+      { id: "gemini", name: "Gemini", badge: "free", mode: "auto", desc: "Автогенерация по бесплатному ключу aistudio.google.com.", url: "https://aistudio.google.com/apikey" },
+      { id: "groq", name: "Groq (Llama 3.3)", badge: "free", mode: "auto", desc: "Автогенерация по бесплатному ключу console.groq.com.", url: "https://console.groq.com/keys" },
+      { id: "chatgpt", name: "ChatGPT", badge: "paid", mode: "manual", desc: "Вручную: скопировать промпт и вставить в чат.", url: "https://chatgpt.com" },
+      { id: "claude", name: "Claude", badge: "paid", mode: "manual", desc: "Вручную: скопировать промпт и вставить в чат.", url: "https://claude.ai" }
     ];
     const STEPS = [
       { n: 1, title: "Текст (EN)" },
@@ -392,6 +410,8 @@
       videoTopic: "Discipline Over Motivation — Calm Daily Focus",
       videoMinutes: 30,
       chapterCount: 6,
+      scriptProvider: "gemini",
+      scriptApiKey: "",
       scriptText: "",
       voiceName: "en-US-AndrewNeural",
       voiceRate: "-5%",
@@ -447,12 +467,25 @@
       const g = document.querySelector('[data-group="textTool"]');
       g.innerHTML = TEXT_TOOLS.map(item => `
         <div class="option-card ${state.textTool === item.id ? "selected" : ""}" data-id="${item.id}">
-          <div class="option-top"><span class="option-name">${item.name}</span><span class="badge badge-free">FREE</span></div>
+          <div class="option-top">
+            <span class="option-name">${item.name}</span>
+            <span class="badge ${item.mode === "auto" ? "badge-free" : "badge-paid"}">${item.mode === "auto" ? "AUTO FREE" : "ВРУЧНУЮ"}</span>
+          </div>
           <div class="option-meta">${item.desc}</div>
-          <a class="option-link" href="${item.url}" target="_blank" onclick="event.stopPropagation()">Открыть ↗</a>
+          <a class="option-link" href="${item.url}" target="_blank" onclick="event.stopPropagation()">${item.mode === "auto" ? "Получить ключ ↗" : "Открыть чат ↗"}</a>
         </div>`).join("");
       g.querySelectorAll(".option-card").forEach(c => c.addEventListener("click", () => {
-        state.textTool = c.dataset.id; saveState(); renderTextTools();
+        state.textTool = c.dataset.id;
+        if (c.dataset.id === "gemini" || c.dataset.id === "groq") {
+          state.scriptProvider = c.dataset.id;
+          const sp = document.getElementById("scriptProvider");
+          if (sp) sp.value = c.dataset.id;
+          toast(`Выбран авторежим: ${c.dataset.id.toUpperCase()}`);
+        } else {
+          toast("Ручной режим: скопируйте промпт ниже и откройте чат");
+        }
+        saveState();
+        renderTextTools();
       }));
     }
 
@@ -499,6 +532,35 @@ First give only the chapter outline. After approval I will ask for each chapter 
         setOnline(false, "● Нет связи");
         toast("Не удалось подключиться: проверьте ссылку Colab");
       }
+    }
+
+    async function runScriptGen() {
+      const base = requireServer(); if (!base) return;
+      const msg = document.getElementById("scriptMsg");
+      const btn = document.getElementById("btnGenScript");
+      btn.disabled = true; msg.textContent = "Генерация сценария (~15–40 сек)...";
+      try {
+        const r = await fetch(`${base}/api/script`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            topic: state.videoTopic,
+            minutes: Number(state.videoMinutes) || 30,
+            chapters: Number(state.chapterCount) || 6,
+            provider: state.scriptProvider || "gemini",
+            api_key: state.scriptApiKey || ""
+          })
+        });
+        const data = await r.json();
+        if (!r.ok) throw new Error(data.detail || "Ошибка генерации сценария");
+        state.scriptText = data.text;
+        document.getElementById("scriptText").value = data.text;
+        saveState(); updateOutputs();
+        msg.textContent = "✅ " + data.message;
+        state.done[1] = true; saveState(); renderStepper();
+      } catch (e) {
+        msg.textContent = "❌ " + e.message;
+      } finally { btn.disabled = false; }
     }
 
     async function runTTS() {
@@ -676,7 +738,7 @@ First give only the chapter outline. After approval I will ask for each chapter 
     }
 
     function bindInputs() {
-      const ids = ["serverUrl","videoTopic","videoMinutes","chapterCount","scriptText","voiceName","voiceRate","slidesKeywords","slidesCount","pixabayKey","musicEngine","musicMood","musicSource","musicApiKey","musicQuery","musicVolume","bgDim","videoRes"];
+      const ids = ["serverUrl","videoTopic","videoMinutes","chapterCount","scriptProvider","scriptApiKey","scriptText","voiceName","voiceRate","slidesKeywords","slidesCount","pixabayKey","musicEngine","musicMood","musicSource","musicApiKey","musicQuery","musicVolume","bgDim","videoRes"];
       ids.forEach(id => {
         const el = document.getElementById(id);
         el.value = state[id] ?? "";
@@ -698,6 +760,7 @@ First give only the chapter outline. After approval I will ask for each chapter 
       }));
 
       document.getElementById("btnPing").addEventListener("click", pingServer);
+      document.getElementById("btnGenScript").addEventListener("click", runScriptGen);
       document.getElementById("btnGenTTS").addEventListener("click", runTTS);
       document.getElementById("btnGenSlides").addEventListener("click", runSlides);
       document.getElementById("btnUploadSlides").addEventListener("click", uploadCustomSlides);
