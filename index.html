@@ -519,7 +519,7 @@ First give only the chapter outline. After approval I will ask for each chapter 
     async function pingServer() {
       const base = requireServer(); if (!base) return;
       try {
-        const r = await fetch(`${base}/health`);
+        const r = await fetch(`${base}/health`, { headers: { "ngrok-skip-browser-warning": "true" } });
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         const data = await r.json();
         setOnline(true, "● Сервер подключён");
