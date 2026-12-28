@@ -265,22 +265,65 @@
     <!-- STEP 4 -->
     <section class="section" id="step-4">
       <div class="card">
-        <h2>4. Фоновая музыка (необязательно)</h2>
-        <p class="desc">Загрузите любой трек <b>music.mp3</b> без авторских прав (например с <a class="option-link" href="https://studio.youtube.com" target="_blank">YouTube Audio Library</a> или <a class="option-link" href="https://pixabay.com/music/" target="_blank">Pixabay Music</a>). Если пропустить — будет чистый голос.</p>
+        <h2>4. Фоновая музыка (генерация + автопоиск)</h2>
+        <p class="desc">Выберите способ: <b>автоматическая генерация</b> (без ключей, 0% АП) или <b>автопоиск</b> по бесплатным базам (Jamendo / Freesound). Громкость музыки под голосом настраивается здесь.</p>
+
         <div class="form-grid">
           <div class="field">
-            <label>Файл музыки (.mp3)</label>
-            <input type="file" id="musicFile" accept="audio/*" />
+            <label>Движок генерации</label>
+            <select id="musicEngine">
+              <option value="ambient_pad">Ambient Pad (мягкий кинематографичный фон)</option>
+              <option value="piano_arpeggio">Piano Arpeggio (спокойные переборы + пэд)</option>
+            </select>
           </div>
           <div class="field">
-            <label>Громкость музыки (%)</label>
+            <label>Настроение трека</label>
+            <select id="musicMood">
+              <option value="ambient_piano">Мотивирующий эмбиент (Am-F-C-G)</option>
+              <option value="deep_focus">Глубокий фокус и дисциплина (Em-C-D-G)</option>
+              <option value="warm_pad">Тёплый вдохновляющий пэд (Cmaj7-Am7-Fmaj7-G)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Громкость музыки под голосом (%)</label>
             <input type="number" id="musicVolume" min="5" max="40" />
           </div>
         </div>
         <div class="cloud-box">
-          <button class="btn btn-primary" id="btnUploadMusic">🎵 Загрузить music.mp3 (в облаке)</button>
-          <div class="cloud-msg" id="musicMsg">Можно пропустить для теста.</div>
+          <button class="btn btn-primary" id="btnGenMusic">🎵 Сгенерировать музыку (в облаке)</button>
+          <div class="cloud-msg" id="musicMsg">Без ключей, создаётся за несколько секунд.</div>
         </div>
+
+        <hr style="border:none; border-top:1px solid var(--border); margin:16px 0;" />
+
+        <div class="form-grid">
+          <div class="field">
+            <label>Источник автопоиска</label>
+            <select id="musicSource">
+              <option value="jamendo">Jamendo API (developer.jamendo.com)</option>
+              <option value="freesound">Freesound API (freesound.org/apiv2/apply)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>API-ключ / client_id</label>
+            <input type="password" id="musicApiKey" placeholder="Вставьте бесплатный ключ Jamendo или Freesound" />
+          </div>
+          <div class="field full">
+            <label>Запрос для поиска музыки (EN)</label>
+            <input type="text" id="musicQuery" placeholder="ambient piano motivational instrumental" />
+          </div>
+        </div>
+        <div class="cloud-box">
+          <button class="btn btn-primary" id="btnSearchMusic">🔎 Найти и скачать трек</button>
+          <div class="cloud-msg" id="musicSearchMsg">Сам найдёт инструментальный трек и сохранит как music.mp3.</div>
+        </div>
+
+        <div class="cloud-box" style="margin-top:10px;">
+          <input type="file" id="musicFile" accept="audio/*" style="max-width:260px;" />
+          <button class="btn" id="btnUploadMusic">📤 Или загрузить свой music.mp3</button>
+          <div class="cloud-msg" id="musicUploadMsg">Необязательно.</div>
+        </div>
+
         <div class="row-actions">
           <button class="btn" data-prev="3">← Назад</button>
           <label class="check-inline"><input type="checkbox" data-done="4" /> Шаг 4 готов</label>
@@ -355,6 +398,11 @@
       slidesKeywords: "dark aesthetic mountains, morning fog, city night, lone runner",
       slidesCount: 20,
       pixabayKey: "",
+      musicEngine: "ambient_pad",
+      musicMood: "ambient_piano",
+      musicSource: "jamendo",
+      musicApiKey: "",
+      musicQuery: "ambient piano motivational",
       musicVolume: 15,
       bgDim: 45,
       videoRes: "1920x1080",
@@ -519,11 +567,59 @@ First give only the chapter outline. After approval I will ask for each chapter 
       } finally { btn.disabled = false; }
     }
 
+    async function generateMusic() {
+      const base = requireServer(); if (!base) return;
+      const msg = document.getElementById("musicMsg");
+      const btn = document.getElementById("btnGenMusic");
+      btn.disabled = true; msg.textContent = "Генерация фоновой музыки (~5 сек)...";
+      try {
+        const r = await fetch(`${base}/api/music/generate`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            engine: state.musicEngine || "ambient_pad",
+            mood: state.musicMood || "ambient_piano",
+            duration_sec: 64
+          })
+        });
+        const data = await r.json();
+        if (!r.ok) throw new Error(data.detail || "Ошибка генерации музыки");
+        msg.textContent = "✅ " + data.message;
+        state.done[4] = true; saveState(); renderStepper();
+      } catch (e) {
+        msg.textContent = "❌ " + e.message;
+      } finally { btn.disabled = false; }
+    }
+
+    async function searchMusic() {
+      const base = requireServer(); if (!base) return;
+      const msg = document.getElementById("musicSearchMsg");
+      const btn = document.getElementById("btnSearchMusic");
+      btn.disabled = true; msg.textContent = "Поиск и скачивание трека...";
+      try {
+        const r = await fetch(`${base}/api/music/search`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            source: state.musicSource || "jamendo",
+            query: state.musicQuery || "ambient piano motivational",
+            api_key: state.musicApiKey || ""
+          })
+        });
+        const data = await r.json();
+        if (!r.ok) throw new Error(data.detail || "Ошибка поиска музыки");
+        msg.textContent = "✅ " + data.message;
+        state.done[4] = true; saveState(); renderStepper();
+      } catch (e) {
+        msg.textContent = "❌ " + e.message;
+      } finally { btn.disabled = false; }
+    }
+
     async function uploadMusic() {
       const base = requireServer(); if (!base) return;
       const input = document.getElementById("musicFile");
       if (!input.files || !input.files[0]) { toast("Выберите файл .mp3"); return; }
-      const msg = document.getElementById("musicMsg");
+      const msg = document.getElementById("musicUploadMsg");
       const btn = document.getElementById("btnUploadMusic");
       btn.disabled = true; msg.textContent = "Загрузка файла на сервер...";
       try {
@@ -580,7 +676,7 @@ First give only the chapter outline. After approval I will ask for each chapter 
     }
 
     function bindInputs() {
-      const ids = ["serverUrl","videoTopic","videoMinutes","chapterCount","scriptText","voiceName","voiceRate","slidesKeywords","slidesCount","pixabayKey","musicVolume","bgDim","videoRes"];
+      const ids = ["serverUrl","videoTopic","videoMinutes","chapterCount","scriptText","voiceName","voiceRate","slidesKeywords","slidesCount","pixabayKey","musicEngine","musicMood","musicSource","musicApiKey","musicQuery","musicVolume","bgDim","videoRes"];
       ids.forEach(id => {
         const el = document.getElementById(id);
         el.value = state[id] ?? "";
@@ -605,6 +701,8 @@ First give only the chapter outline. After approval I will ask for each chapter 
       document.getElementById("btnGenTTS").addEventListener("click", runTTS);
       document.getElementById("btnGenSlides").addEventListener("click", runSlides);
       document.getElementById("btnUploadSlides").addEventListener("click", uploadCustomSlides);
+      document.getElementById("btnGenMusic").addEventListener("click", generateMusic);
+      document.getElementById("btnSearchMusic").addEventListener("click", searchMusic);
       document.getElementById("btnUploadMusic").addEventListener("click", uploadMusic);
       document.getElementById("btnRender").addEventListener("click", startRender);
       document.getElementById("btnDownload").addEventListener("click", () => {
