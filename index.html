@@ -542,7 +542,7 @@ First give only the chapter outline. After approval I will ask for each chapter 
       try {
         const r = await fetch(`${base}/api/script`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", "ngrok-skip-browser-warning": "true" },
           body: JSON.stringify({
             topic: state.videoTopic,
             minutes: Number(state.videoMinutes) || 30,
@@ -573,7 +573,7 @@ First give only the chapter outline. After approval I will ask for each chapter 
       try {
         const r = await fetch(`${base}/api/tts`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", "ngrok-skip-browser-warning": "true" },
           body: JSON.stringify({ text, voice: state.voiceName, rate: state.voiceRate })
         });
         const data = await r.json();
@@ -593,7 +593,7 @@ First give only the chapter outline. After approval I will ask for each chapter 
       try {
         const r = await fetch(`${base}/api/slides`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", "ngrok-skip-browser-warning": "true" },
           body: JSON.stringify({
             keywords: state.slidesKeywords,
             count: Number(state.slidesCount) || 20,
@@ -619,7 +619,11 @@ First give only the chapter outline. After approval I will ask for each chapter 
       try {
         const fd = new FormData();
         for (const f of input.files) fd.append("files", f);
-        const r = await fetch(`${base}/api/slides/upload`, { method: "POST", body: fd });
+        const r = await fetch(`${base}/api/slides/upload`, {
+          method: "POST",
+          headers: { "ngrok-skip-browser-warning": "true" },
+          body: fd
+        });
         const data = await r.json();
         if (!r.ok) throw new Error(data.detail || "Ошибка загрузки фото");
         msg.textContent = "✅ " + data.message;
@@ -637,7 +641,7 @@ First give only the chapter outline. After approval I will ask for each chapter 
       try {
         const r = await fetch(`${base}/api/music/generate`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", "ngrok-skip-browser-warning": "true" },
           body: JSON.stringify({
             engine: state.musicEngine || "ambient_pad",
             mood: state.musicMood || "ambient_piano",
@@ -661,7 +665,7 @@ First give only the chapter outline. After approval I will ask for each chapter 
       try {
         const r = await fetch(`${base}/api/music/search`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", "ngrok-skip-browser-warning": "true" },
           body: JSON.stringify({
             source: state.musicSource || "jamendo",
             query: state.musicQuery || "ambient piano motivational",
@@ -687,7 +691,11 @@ First give only the chapter outline. After approval I will ask for each chapter 
       try {
         const fd = new FormData();
         fd.append("file", input.files[0]);
-        const r = await fetch(`${base}/api/music`, { method: "POST", body: fd });
+        const r = await fetch(`${base}/api/music`, {
+          method: "POST",
+          headers: { "ngrok-skip-browser-warning": "true" },
+          body: fd
+        });
         const data = await r.json();
         if (!r.ok) throw new Error(data.detail || "Ошибка загрузки");
         msg.textContent = "✅ " + data.message;
@@ -705,7 +713,7 @@ First give only the chapter outline. After approval I will ask for each chapter 
       try {
         const r = await fetch(`${base}/api/render`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", "ngrok-skip-browser-warning": "true" },
           body: JSON.stringify({
             res: state.videoRes,
             bg_dim: Number(state.bgDim) || 45,
@@ -718,7 +726,9 @@ First give only the chapter outline. After approval I will ask for each chapter 
         if (pollTimer) clearInterval(pollTimer);
         pollTimer = setInterval(async () => {
           try {
-            const sr = await fetch(`${base}/api/status`);
+            const sr = await fetch(`${base}/api/status`, {
+              headers: { "ngrok-skip-browser-warning": "true" }
+            });
             const st = await sr.json();
             msg.textContent = st.last_message;
             if (st.render_status === "done" && st.output_ready) {
