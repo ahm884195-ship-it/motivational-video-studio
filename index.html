@@ -244,6 +244,15 @@
         <div class="cloud-box">
           <button class="btn btn-primary" id="btnGenTTS">🎙 Сгенерировать озвучку (в облаке)</button>
           <div class="cloud-msg" id="ttsMsg">Ожидает запуска.</div>
+          <div style="width:100%; margin-top:6px;">
+            <div style="display:flex; justify-content:space-between; font-size:12px; color:var(--muted); margin-bottom:4px;">
+              <span id="ttsProgLabel">Озвучка:</span>
+              <span id="ttsProgVal" style="color:var(--accent); font-weight:700;">—</span>
+            </div>
+            <div style="width:100%; height:10px; background:#0b0d12; border:1px solid var(--border); border-radius:999px; overflow:hidden;">
+              <div id="ttsBar" style="width:0%; height:100%; background:linear-gradient(90deg, var(--accent), var(--success)); transition:width 0.3s ease;"></div>
+            </div>
+          </div>
         </div>
         <div class="row-actions">
           <button class="btn" data-prev="1">← Назад</button>
@@ -276,6 +285,15 @@
           <button class="btn" id="btnGenSlideThemes">✨ Сгенерировать темы из сценария</button>
           <button class="btn btn-primary" id="btnGenSlides">🖼 Скачать слайды с Pixabay</button>
           <div class="cloud-msg" id="slidesMsg">Ожидает запуска.</div>
+          <div style="width:100%; margin-top:6px;">
+            <div style="display:flex; justify-content:space-between; font-size:12px; color:var(--muted); margin-bottom:4px;">
+              <span id="slideProgLabel">Слайды:</span>
+              <span id="slideProgVal" style="color:var(--accent); font-weight:700;">—</span>
+            </div>
+            <div style="width:100%; height:10px; background:#0b0d12; border:1px solid var(--border); border-radius:999px; overflow:hidden;">
+              <div id="slideBar" style="width:0%; height:100%; background:linear-gradient(90deg, var(--accent), var(--success)); transition:width 0.3s ease;"></div>
+            </div>
+          </div>
         </div>
         <div class="cloud-box" style="margin-top:10px;">
           <input type="file" id="customSlidesInput" accept="image/*" multiple style="max-width:260px;" />
@@ -453,7 +471,7 @@
       musicSource: "jamendo",
       musicApiKey: "",
       musicQuery: "ambient piano motivational",
-      musicVolume: 15,
+      musicVolume: 30,
       bgDim: 45,
       videoRes: "1920x1080",
       youtubeText: "",
@@ -466,7 +484,9 @@
     function loadState() {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
-        return raw ? { ...structuredClone(DEFAULT_STATE), ...JSON.parse(raw) } : structuredClone(DEFAULT_STATE);
+        const merged = raw ? { ...structuredClone(DEFAULT_STATE), ...JSON.parse(raw) } : structuredClone(DEFAULT_STATE);
+        if (Number(merged.musicVolume) === 15) merged.musicVolume = 30;
+        return merged;
       } catch { return structuredClone(DEFAULT_STATE); }
     }
     function saveState() { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
@@ -483,6 +503,50 @@
       if (!url) { toast("Сначала вставьте адрес облачного сервера вверху!"); return null; }
       return url;
     }
+
+    function fmtElapsed(ms) {
+      const sec = Math.floor(ms / 1000);
+      return Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0");
+    }
+    function startStatusPoll(base, msgEl, opts = {}) {
+      const startedAt = Date.now();
+      const baseText = msgEl ? msgEl.textContent : "";
+      let initialMessage = null;
+      let initialLabel = null;
+      let failures = 0;
+      const barEl = opts.barId ? document.getElementById(opts.barId) : null;
+      const valEl = opts.valId ? document.getElementById(opts.valId) : null;
+      const labelEl = opts.labelId ? document.getElementById(opts.labelId) : null;
+      if (barEl) barEl.style.width = "0%";
+      if (valEl) valEl.textContent = "—";
+      if (labelEl && opts.defaultLabel) labelEl.textContent = opts.defaultLabel;
+      const timer = setInterval(async () => {
+        try {
+          const r = await fetch(`${base}/api/status`, { headers: { "ngrok-skip-browser-warning": "true" } });
+          if (!r.ok) throw new Error("HTTP " + r.status);
+          const st = await r.json();
+          failures = 0;
+          if (initialMessage === null) initialMessage = st.last_message || "";
+          if (initialLabel === null) initialLabel = st.progress_label || "";
+          const elapsed = fmtElapsed(Date.now() - startedAt);
+          if (msgEl) {
+            if (st.last_message && st.last_message !== initialMessage) msgEl.textContent = st.last_message + " (прошло " + elapsed + ")";
+            else msgEl.textContent = baseText + " (прошло " + elapsed + ")";
+          }
+          if (barEl && st.progress_label && st.progress_label !== initialLabel) {
+            const pct = Math.max(0, Math.min(100, Number(st.progress) || 0));
+            barEl.style.width = pct + "%";
+            if (valEl) valEl.textContent = pct + "%";
+            if (labelEl) labelEl.textContent = st.progress_label;
+          }
+        } catch (e) {
+          failures++;
+          if (msgEl && failures >= 2) msgEl.textContent = "Нет ответа сервера уже " + fmtElapsed(Date.now() - startedAt) + " — жду дальше...";
+        }
+      }, 2000);
+      return () => clearInterval(timer);
+    }
+
 
     function renderStepper() {
       const el = document.getElementById("stepper");
@@ -554,9 +618,11 @@ First give only the chapter outline. After approval I will ask for each chapter 
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         const data = await r.json();
         setOnline(true, "● Сервер подключён");
-        if (data.state && data.state.output_ready) {
+        if (data.state && data.state.output_ready && data.state.render_status !== "running") {
           document.getElementById("btnDownload").disabled = false;
           document.getElementById("renderMsg").textContent = data.state.last_message;
+        } else if (data.state && data.state.render_status === "running") {
+          document.getElementById("btnDownload").disabled = true;
         }
         if (!silent) toast("Связь с облачным сервером установлена!");
       } catch (e) {
@@ -576,6 +642,7 @@ First give only the chapter outline. After approval I will ask for each chapter 
       }
       if (btn) btn.disabled = true;
       if (msg) msg.textContent = loadingText || "Модель генерирует (~10–30 сек)...";
+      const stopPoll = startStatusPoll(base, msg);
       try {
         const r = await fetch(`${base}/api/ai-text`, {
           method: "POST",
@@ -599,6 +666,7 @@ First give only the chapter outline. After approval I will ask for each chapter 
       } catch (e) {
         if (msg) msg.textContent = "❌ " + e.message;
       } finally {
+        stopPoll();
         if (btn) btn.disabled = false;
       }
     }
@@ -608,6 +676,7 @@ First give only the chapter outline. After approval I will ask for each chapter 
       const msg = document.getElementById("scriptMsg");
       const btn = document.getElementById("btnGenScript");
       btn.disabled = true; msg.textContent = "Генерация сценария (~15–40 сек)...";
+      const stopPoll = startStatusPoll(base, msg);
       try {
         const r = await fetch(`${base}/api/script`, {
           method: "POST",
@@ -629,7 +698,7 @@ First give only the chapter outline. After approval I will ask for each chapter 
         state.done[1] = true; saveState(); renderStepper();
       } catch (e) {
         msg.textContent = "❌ " + e.message;
-      } finally { btn.disabled = false; }
+      } finally { stopPoll(); btn.disabled = false; }
     }
 
     async function runTTS() {
@@ -639,6 +708,7 @@ First give only the chapter outline. After approval I will ask for each chapter 
       const msg = document.getElementById("ttsMsg");
       const btn = document.getElementById("btnGenTTS");
       btn.disabled = true; msg.textContent = "Генерация озвучки... подождите.";
+      const stopPoll = startStatusPoll(base, msg, { barId: "ttsBar", valId: "ttsProgVal", labelId: "ttsProgLabel", defaultLabel: "Озвучка:" });
       try {
         const r = await fetch(`${base}/api/tts`, {
           method: "POST",
@@ -648,10 +718,13 @@ First give only the chapter outline. After approval I will ask for each chapter 
         const data = await r.json();
         if (!r.ok) throw new Error(data.detail || "Ошибка TTS");
         msg.textContent = "✅ " + data.message;
+        document.getElementById("ttsBar").style.width = "100%";
+        document.getElementById("ttsProgVal").textContent = "100%";
+        document.getElementById("ttsProgLabel").textContent = "Озвучка готова";
         state.done[2] = true; saveState(); renderStepper();
       } catch (e) {
         msg.textContent = "❌ " + e.message;
-      } finally { btn.disabled = false; }
+      } finally { stopPoll(); btn.disabled = false; }
     }
 
     async function runSlides() {
@@ -659,6 +732,7 @@ First give only the chapter outline. After approval I will ask for each chapter 
       const msg = document.getElementById("slidesMsg");
       const btn = document.getElementById("btnGenSlides");
       btn.disabled = true; msg.textContent = "Подготовка слайдов... подождите.";
+      const stopPoll = startStatusPoll(base, msg, { barId: "slideBar", valId: "slideProgVal", labelId: "slideProgLabel", defaultLabel: "Слайды:" });
       const targetCount = Number(state.slidesCount) || 20;
       try {
         if (!(state.slidesKeywords || "").trim()) throw new Error("Сначала нажмите ✨ Сгенерировать темы из сценария выше (или впишите темы вручную)");
@@ -674,10 +748,13 @@ First give only the chapter outline. After approval I will ask for each chapter 
         const data = await r.json();
         if (!r.ok) throw new Error(data.detail || "Ошибка слайдов");
         msg.textContent = "✅ " + data.message;
+        document.getElementById("slideBar").style.width = "100%";
+        document.getElementById("slideProgVal").textContent = "100%";
+        document.getElementById("slideProgLabel").textContent = "Слайды готовы";
         state.done[3] = true; saveState(); renderStepper();
       } catch (e) {
         msg.textContent = "❌ " + e.message;
-      } finally { btn.disabled = false; }
+      } finally { stopPoll(); btn.disabled = false; }
     }
 
     async function uploadCustomSlides() {
@@ -687,6 +764,7 @@ First give only the chapter outline. After approval I will ask for each chapter 
       const msg = document.getElementById("customSlidesMsg");
       const btn = document.getElementById("btnUploadSlides");
       btn.disabled = true; msg.textContent = "Загрузка фото на сервер...";
+      const stopPoll = startStatusPoll(base, msg);
       try {
         const fd = new FormData();
         for (const f of input.files) fd.append("files", f);
@@ -701,14 +779,15 @@ First give only the chapter outline. After approval I will ask for each chapter 
         state.done[3] = true; saveState(); renderStepper();
       } catch (e) {
         msg.textContent = "❌ " + e.message;
-      } finally { btn.disabled = false; }
+      } finally { stopPoll(); btn.disabled = false; }
     }
 
     async function generateMusic() {
       const base = requireServer(); if (!base) return;
       const msg = document.getElementById("musicMsg");
       const btn = document.getElementById("btnGenMusic");
-      btn.disabled = true; msg.textContent = "Генерация фоновой музыки (~5 сек)...";
+      btn.disabled = true; msg.textContent = "Генерация фоновой музыки (~30–60 сек)...";
+      const stopPoll = startStatusPoll(base, msg);
       try {
         const r = await fetch(`${base}/api/music/generate`, {
           method: "POST",
@@ -716,7 +795,7 @@ First give only the chapter outline. After approval I will ask for each chapter 
           body: JSON.stringify({
             engine: state.musicEngine || "ambient_pad",
             mood: state.musicMood || "ambient_piano",
-            duration_sec: 64
+            duration_sec: 300
           })
         });
         const data = await r.json();
@@ -725,7 +804,7 @@ First give only the chapter outline. After approval I will ask for each chapter 
         state.done[4] = true; saveState(); renderStepper();
       } catch (e) {
         msg.textContent = "❌ " + e.message;
-      } finally { btn.disabled = false; }
+      } finally { stopPoll(); btn.disabled = false; }
     }
 
     async function searchMusic() {
@@ -733,6 +812,7 @@ First give only the chapter outline. After approval I will ask for each chapter 
       const msg = document.getElementById("musicSearchMsg");
       const btn = document.getElementById("btnSearchMusic");
       btn.disabled = true; msg.textContent = "Поиск и скачивание трека...";
+      const stopPoll = startStatusPoll(base, msg);
       try {
         const r = await fetch(`${base}/api/music/search`, {
           method: "POST",
@@ -749,7 +829,7 @@ First give only the chapter outline. After approval I will ask for each chapter 
         state.done[4] = true; saveState(); renderStepper();
       } catch (e) {
         msg.textContent = "❌ " + e.message;
-      } finally { btn.disabled = false; }
+      } finally { stopPoll(); btn.disabled = false; }
     }
 
     async function uploadMusic() {
@@ -759,6 +839,7 @@ First give only the chapter outline. After approval I will ask for each chapter 
       const msg = document.getElementById("musicUploadMsg");
       const btn = document.getElementById("btnUploadMusic");
       btn.disabled = true; msg.textContent = "Загрузка файла на сервер...";
+      const stopPoll = startStatusPoll(base, msg);
       try {
         const fd = new FormData();
         fd.append("file", input.files[0]);
@@ -773,7 +854,7 @@ First give only the chapter outline. After approval I will ask for each chapter 
         state.done[4] = true; saveState(); renderStepper();
       } catch (e) {
         msg.textContent = "❌ " + e.message;
-      } finally { btn.disabled = false; }
+      } finally { stopPoll(); btn.disabled = false; }
     }
 
     async function startRender() {
@@ -782,13 +863,17 @@ First give only the chapter outline. After approval I will ask for each chapter 
       const dl = document.getElementById("btnDownload");
       dl.disabled = true; msg.textContent = "Запуск рендера...";
       try {
+        const sr0 = await fetch(`${base}/api/status`, { headers: { "ngrok-skip-browser-warning": "true" } });
+        const st0 = await sr0.json();
+        if (st0.render_status === "running") throw new Error("Рендер уже идёт, подождите.");
+        if (!st0.music_uploaded) throw new Error("Нет музыки: сначала сделайте Шаг 4. Рендер не запускаю.");
         const r = await fetch(`${base}/api/render`, {
           method: "POST",
           headers: { "Content-Type": "application/json", "ngrok-skip-browser-warning": "true" },
           body: JSON.stringify({
             res: state.videoRes,
             bg_dim: Number(state.bgDim) || 45,
-            music_volume: Number(state.musicVolume) || 15,
+            music_volume: Number(state.musicVolume) || 30,
             test_mode: !!state.testMode
           })
         });
@@ -806,6 +891,7 @@ First give only the chapter outline. After approval I will ask for each chapter 
             document.getElementById("renderBar").style.width = `${pct}%`;
             document.getElementById("renderPctVal").textContent = `${pct}%`;
             document.getElementById("renderPctLabel").textContent = st.progress_label || "Прогресс:";
+            if (st.render_status === "running") dl.disabled = true;
             if (st.render_status === "done" && st.output_ready) {
               clearInterval(pollTimer);
               document.getElementById("renderBar").style.width = "100%";
@@ -869,6 +955,7 @@ First give only the chapter outline. After approval I will ask for each chapter 
         const row = rows[0];
         if (row.data && typeof row.data === "object") {
           state = { ...structuredClone(DEFAULT_STATE), ...row.data, sbKey: key };
+          if (Number(state.musicVolume) === 15) state.musicVolume = 30;
         }
         if (row.server_url) state.serverUrl = row.server_url;
         saveState();
