@@ -258,8 +258,8 @@
         <p class="desc">Вариант А: авто-скачивание с <b>Pixabay API</b> (бесплатно). Вариант Б: загрузка <b>своих фото</b> с ПК или телефона.</p>
         <div class="form-grid">
           <div class="field full">
-            <label>Темы для поиска на Pixabay (EN, через запятую)</label>
-            <input type="text" id="slidesKeywords" />
+            <label>Темы для слайдов (EN) — при включённом автоподборе берутся из сценария и темы видео</label>
+            <input type="text" id="slidesKeywords" placeholder="Необязательно, если автоподбор включён" />
           </div>
           <div class="field">
             <label>Количество слайдов</label>
@@ -270,6 +270,7 @@
             <input type="password" id="pixabayKey" placeholder="Вставьте ваш ключ Pixabay API" />
           </div>
         </div>
+        <label class="check-inline"><input type="checkbox" id="autoSlideKw" checked /> Автоподбор тем слайдов из сценария и основной темы видео</label>
         <div class="cloud-box">
           <button class="btn btn-primary" id="btnGenSlides">🖼 Скачать слайды с Pixabay</button>
           <div class="cloud-msg" id="slidesMsg">Ожидает запуска.</div>
@@ -432,7 +433,8 @@
       scriptText: "",
       voiceName: "en-US-AndrewNeural",
       voiceRate: "-5%",
-      slidesKeywords: "dark aesthetic mountains, morning fog, city night, lone runner",
+      slidesKeywords: "",
+      autoSlideKw: true,
       slidesCount: 20,
       pixabayKey: "",
       musicEngine: "ambient_pad",
@@ -573,7 +575,7 @@ First give only the chapter outline. After approval I will ask for each chapter 
         state.scriptText = data.text;
         document.getElementById("scriptText").value = data.text;
         saveState(); updateOutputs();
-        msg.textContent = "✅ " + data.message;
+        msg.textContent = "✅ " + data.message + (autoQueries ? " Автотемы: " + autoQueries.join("; ") : "");
         state.done[1] = true; saveState(); renderStepper();
       } catch (e) {
         msg.textContent = "❌ " + e.message;
@@ -602,18 +604,46 @@ First give only the chapter outline. After approval I will ask for each chapter 
       } finally { btn.disabled = false; }
     }
 
+    const SLIDE_STOPWORDS = new Set("a an the and or but if then else when while of at by for with about against between into through during before after above below to from up down in out on off over under again further once here there all any both each few more most other some such no nor not only own same so than too very can will just should now is am are was were be been being have has had having do does did doing would shall should can could may might must i you he she it we they me him her us them my your his its our their this that these those what which who whom how why where".split(" "));
+    function topWords(text, n) {
+      const counts = new Map(); const first = new Map();
+      (String(text || "").toLowerCase().match(/[a-z][a-z'-]{2,}/g) || []).forEach(w => {
+        w = w.replace(/'s$/, "");
+        if (SLIDE_STOPWORDS.has(w) || w.length < 3) return;
+        if (!counts.has(w)) { counts.set(w, 0); first.set(w, first.size); }
+        counts.set(w, counts.get(w) + 1);
+      });
+      return [...counts.keys()].sort((a, b) => counts.get(b) - counts.get(a) || first.get(a) - first.get(b)).slice(0, n);
+    }
+    function autoSlideQueries(target) {
+      const segs = Math.max(1, Math.ceil(target / 3));
+      const topicWords = topWords(state.videoTopic || "", 3).slice(0, 2);
+      const words = (state.scriptText || "").trim().split(/\s+/).filter(Boolean);
+      const queries = [];
+      const size = Math.max(1, Math.ceil(words.length / segs));
+      for (let i = 0; i < segs; i++) {
+        const chunk = words.slice(i * size, (i + 1) * size).join(" ");
+        const parts = [...new Set([...topicWords, ...topWords(chunk, 3)])];
+        const q = (parts.length ? parts.join(" ") : "calm motivational") + " cinematic";
+        if (!queries.includes(q)) queries.push(q);
+      }
+      return queries.length ? queries : ["calm motivational cinematic"];
+    }
+
     async function runSlides() {
       const base = requireServer(); if (!base) return;
       const msg = document.getElementById("slidesMsg");
       const btn = document.getElementById("btnGenSlides");
       btn.disabled = true; msg.textContent = "Подготовка слайдов... подождите.";
+      const targetCount = Number(state.slidesCount) || 20;
+      const autoQueries = state.autoSlideKw !== false ? autoSlideQueries(targetCount) : null;
       try {
         const r = await fetch(`${base}/api/slides`, {
           method: "POST",
           headers: { "Content-Type": "application/json", "ngrok-skip-browser-warning": "true" },
           body: JSON.stringify({
-            keywords: state.slidesKeywords,
-            count: Number(state.slidesCount) || 20,
+            keywords: autoQueries ? autoQueries.join(", ") : state.slidesKeywords,
+            count: targetCount,
             pixabay_api_key: state.pixabayKey || ""
           })
         });
@@ -864,6 +894,11 @@ First give only the chapter outline. After approval I will ask for each chapter 
       const tm = document.getElementById("testMode");
       tm.checked = !!state.testMode;
       tm.addEventListener("change", () => { state.testMode = tm.checked; saveState(); });
+      const ak = document.getElementById("autoSlideKw");
+      if (ak) {
+        ak.checked = state.autoSlideKw !== false;
+        ak.addEventListener("change", () => { state.autoSlideKw = ak.checked; saveState(); });
+      }
 
       document.querySelectorAll("input[data-done]").forEach(cb => {
         const n = Number(cb.dataset.done); cb.checked = !!state.done[n];
