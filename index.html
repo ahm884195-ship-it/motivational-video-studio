@@ -166,6 +166,8 @@
           <div class="field full">
             <label>Тема видео</label>
             <input type="text" id="videoTopic" />
+            <button class="btn" id="btnGenTopic" type="button">✨ Сгенерировать тему</button>
+            <div class="cloud-msg" id="topicMsg">Модель придумает тему по черновику в поле выше (можно пустое).</div>
           </div>
           <div class="field">
             <label>Длительность (мин)</label>
@@ -258,7 +260,7 @@
         <p class="desc">Вариант А: авто-скачивание с <b>Pixabay API</b> (бесплатно). Вариант Б: загрузка <b>своих фото</b> с ПК или телефона.</p>
         <div class="form-grid">
           <div class="field full">
-            <label>Темы для слайдов (EN) — при включённом автоподборе берутся из сценария и темы видео</label>
+            <label>Темы для слайдов (EN, через запятую)</label>
             <input type="text" id="slidesKeywords" placeholder="Необязательно, если автоподбор включён" />
           </div>
           <div class="field">
@@ -270,8 +272,8 @@
             <input type="password" id="pixabayKey" placeholder="Вставьте ваш ключ Pixabay API" />
           </div>
         </div>
-        <label class="check-inline"><input type="checkbox" id="autoSlideKw" checked /> Автоподбор тем слайдов из сценария и основной темы видео</label>
         <div class="cloud-box">
+          <button class="btn" id="btnGenSlideThemes">✨ Сгенерировать темы из сценария</button>
           <button class="btn btn-primary" id="btnGenSlides">🖼 Скачать слайды с Pixabay</button>
           <div class="cloud-msg" id="slidesMsg">Ожидает запуска.</div>
         </div>
@@ -337,6 +339,8 @@
           <div class="field full">
             <label>Запрос для поиска музыки (EN)</label>
             <input type="text" id="musicQuery" placeholder="ambient piano motivational instrumental" />
+            <button class="btn" id="btnGenMusicQuery" type="button">✨ Сгенерировать запрос музыки</button>
+            <div class="cloud-msg" id="musicQueryMsg">Модель подберёт запрос по теме видео и настроению выше.</div>
           </div>
         </div>
         <div class="cloud-box">
@@ -396,6 +400,14 @@
             </div>
           </div>
         </div>
+        <div class="field full" style="margin-top:14px;">
+          <label>Название и описание для YouTube (по теме и сценарию)</label>
+          <textarea id="youtubeText" rows="4" placeholder="Нажмите кнопку ниже — модель напишет название, описание и теги. На видео это не влияет."></textarea>
+        </div>
+        <div class="cloud-box">
+          <button class="btn" id="btnGenYoutube">✨ Название и описание для YouTube</button>
+          <div class="cloud-msg" id="youtubeMsg">Необязательно.</div>
+        </div>
         <div class="row-actions">
           <button class="btn" data-prev="4">← Назад</button>
           <label class="check-inline"><input type="checkbox" data-done="5" /> Шаг 5 готов</label>
@@ -434,7 +446,6 @@
       voiceName: "en-US-AndrewNeural",
       voiceRate: "-5%",
       slidesKeywords: "",
-      autoSlideKw: true,
       slidesCount: 20,
       pixabayKey: "",
       musicEngine: "ambient_pad",
@@ -445,6 +456,7 @@
       musicVolume: 15,
       bgDim: 45,
       videoRes: "1920x1080",
+      youtubeText: "",
       testMode: true
     };
     const STORAGE_KEY = "mvs_cloud_v3";
@@ -553,6 +565,44 @@ First give only the chapter outline. After approval I will ask for each chapter 
       }
     }
 
+    async function aiGenerate(task, btnId, msgId, applyFn, loadingText) {
+      const base = requireServer(); if (!base) return;
+      const msg = document.getElementById(msgId);
+      const btn = document.getElementById(btnId);
+      const apiKey = (state.scriptApiKey || "").trim();
+      if (!apiKey) {
+        if (msg) msg.textContent = "❌ Сначала вставьте API-ключ модели в поле на Шаге 1";
+        return;
+      }
+      if (btn) btn.disabled = true;
+      if (msg) msg.textContent = loadingText || "Модель генерирует (~10–30 сек)...";
+      try {
+        const r = await fetch(`${base}/api/ai-text`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "ngrok-skip-browser-warning": "true" },
+          body: JSON.stringify({
+            provider: state.scriptProvider || "groq",
+            api_key: apiKey,
+            task: task,
+            topic: state.videoTopic || "",
+            script: state.scriptText || "",
+            minutes: Number(state.videoMinutes) || 30,
+            chapters: Number(state.chapterCount) || 6,
+            slides_count: Number(state.slidesCount) || 20,
+            mood: state.musicMood || ""
+          })
+        });
+        const data = await r.json();
+        if (!r.ok) throw new Error(data.detail || "Ошибка модели");
+        applyFn(data);
+        if (msg) msg.textContent = "✅ " + (data.message || "Готово");
+      } catch (e) {
+        if (msg) msg.textContent = "❌ " + e.message;
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
     async function runScriptGen() {
       const base = requireServer(); if (!base) return;
       const msg = document.getElementById("scriptMsg");
@@ -575,7 +625,7 @@ First give only the chapter outline. After approval I will ask for each chapter 
         state.scriptText = data.text;
         document.getElementById("scriptText").value = data.text;
         saveState(); updateOutputs();
-        msg.textContent = "✅ " + data.message + (autoQueries ? " Автотемы: " + autoQueries.join("; ") : "");
+        msg.textContent = "✅ " + data.message;
         state.done[1] = true; saveState(); renderStepper();
       } catch (e) {
         msg.textContent = "❌ " + e.message;
@@ -604,45 +654,19 @@ First give only the chapter outline. After approval I will ask for each chapter 
       } finally { btn.disabled = false; }
     }
 
-    const SLIDE_STOPWORDS = new Set("a an the and or but if then else when while of at by for with about against between into through during before after above below to from up down in out on off over under again further once here there all any both each few more most other some such no nor not only own same so than too very can will just should now is am are was were be been being have has had having do does did doing would shall should can could may might must i you he she it we they me him her us them my your his its our their this that these those what which who whom how why where".split(" "));
-    function topWords(text, n) {
-      const counts = new Map(); const first = new Map();
-      (String(text || "").toLowerCase().match(/[a-z][a-z'-]{2,}/g) || []).forEach(w => {
-        w = w.replace(/'s$/, "");
-        if (SLIDE_STOPWORDS.has(w) || w.length < 3) return;
-        if (!counts.has(w)) { counts.set(w, 0); first.set(w, first.size); }
-        counts.set(w, counts.get(w) + 1);
-      });
-      return [...counts.keys()].sort((a, b) => counts.get(b) - counts.get(a) || first.get(a) - first.get(b)).slice(0, n);
-    }
-    function autoSlideQueries(target) {
-      const segs = Math.max(1, Math.ceil(target / 3));
-      const topicWords = topWords(state.videoTopic || "", 3).slice(0, 2);
-      const words = (state.scriptText || "").trim().split(/\s+/).filter(Boolean);
-      const queries = [];
-      const size = Math.max(1, Math.ceil(words.length / segs));
-      for (let i = 0; i < segs; i++) {
-        const chunk = words.slice(i * size, (i + 1) * size).join(" ");
-        const parts = [...new Set([...topicWords, ...topWords(chunk, 3)])];
-        const q = (parts.length ? parts.join(" ") : "calm motivational") + " cinematic";
-        if (!queries.includes(q)) queries.push(q);
-      }
-      return queries.length ? queries : ["calm motivational cinematic"];
-    }
-
     async function runSlides() {
       const base = requireServer(); if (!base) return;
       const msg = document.getElementById("slidesMsg");
       const btn = document.getElementById("btnGenSlides");
       btn.disabled = true; msg.textContent = "Подготовка слайдов... подождите.";
       const targetCount = Number(state.slidesCount) || 20;
-      const autoQueries = state.autoSlideKw !== false ? autoSlideQueries(targetCount) : null;
       try {
+        if (!(state.slidesKeywords || "").trim()) throw new Error("Сначала нажмите ✨ Сгенерировать темы из сценария выше (или впишите темы вручную)");
         const r = await fetch(`${base}/api/slides`, {
           method: "POST",
           headers: { "Content-Type": "application/json", "ngrok-skip-browser-warning": "true" },
           body: JSON.stringify({
-            keywords: autoQueries ? autoQueries.join(", ") : state.slidesKeywords,
+            keywords: (state.slidesKeywords || "").trim(),
             count: targetCount,
             pixabay_api_key: state.pixabayKey || ""
           })
@@ -884,7 +908,7 @@ First give only the chapter outline. After approval I will ask for each chapter 
     }
 
     function bindInputs() {
-      const ids = ["serverUrl","sbKey","videoTopic","videoMinutes","chapterCount","scriptProvider","scriptApiKey","scriptText","voiceName","voiceRate","slidesKeywords","slidesCount","pixabayKey","musicEngine","musicMood","musicSource","musicApiKey","musicQuery","musicVolume","bgDim","videoRes"];
+      const ids = ["serverUrl","sbKey","videoTopic","videoMinutes","chapterCount","scriptProvider","scriptApiKey","scriptText","voiceName","voiceRate","slidesKeywords","slidesCount","pixabayKey","musicEngine","musicMood","musicSource","musicApiKey","musicQuery","musicVolume","bgDim","videoRes","youtubeText"];
       ids.forEach(id => {
         const el = document.getElementById(id);
         el.value = state[id] ?? "";
@@ -894,11 +918,6 @@ First give only the chapter outline. After approval I will ask for each chapter 
       const tm = document.getElementById("testMode");
       tm.checked = !!state.testMode;
       tm.addEventListener("change", () => { state.testMode = tm.checked; saveState(); });
-      const ak = document.getElementById("autoSlideKw");
-      if (ak) {
-        ak.checked = state.autoSlideKw !== false;
-        ak.addEventListener("change", () => { state.autoSlideKw = ak.checked; saveState(); });
-      }
 
       document.querySelectorAll("input[data-done]").forEach(cb => {
         const n = Number(cb.dataset.done); cb.checked = !!state.done[n];
@@ -914,6 +933,29 @@ First give only the chapter outline. After approval I will ask for each chapter 
       document.getElementById("btnSbSave").addEventListener("click", sbSave);
       document.getElementById("btnSbLoad").addEventListener("click", () => sbLoad(false));
       document.getElementById("btnGenScript").addEventListener("click", runScriptGen);
+      document.getElementById("btnGenTopic").addEventListener("click", () => aiGenerate("topic", "btnGenTopic", "topicMsg", (data) => {
+        const line = (data.text || "").trim().split("\n")[0].trim();
+        state.videoTopic = line;
+        document.getElementById("videoTopic").value = line;
+        saveState(); updateOutputs();
+      }));
+      document.getElementById("btnGenSlideThemes").addEventListener("click", () => aiGenerate("slides", "btnGenSlideThemes", "slidesMsg", (data) => {
+        const qs = (data.lines && data.lines.length ? data.lines : (data.text || "").split("\n")).map(x => String(x).trim()).filter(Boolean);
+        state.slidesKeywords = qs.join(", ");
+        document.getElementById("slidesKeywords").value = state.slidesKeywords;
+        saveState();
+      }, "Модель смотрит сценарий и придумывает темы слайдов (~10–30 сек)..."));
+      document.getElementById("btnGenMusicQuery").addEventListener("click", () => aiGenerate("music_query", "btnGenMusicQuery", "musicQueryMsg", (data) => {
+        const line = (data.text || "").trim().split("\n")[0].trim();
+        state.musicQuery = line;
+        document.getElementById("musicQuery").value = line;
+        saveState();
+      }));
+      document.getElementById("btnGenYoutube").addEventListener("click", () => aiGenerate("youtube", "btnGenYoutube", "youtubeMsg", (data) => {
+        state.youtubeText = data.text || "";
+        document.getElementById("youtubeText").value = state.youtubeText;
+        saveState();
+      }, "Модель пишет название и описание (~10–30 сек)..."));
       document.getElementById("btnGenTTS").addEventListener("click", runTTS);
       document.getElementById("btnGenSlides").addEventListener("click", runSlides);
       document.getElementById("btnUploadSlides").addEventListener("click", uploadCustomSlides);
