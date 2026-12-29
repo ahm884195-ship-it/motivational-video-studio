@@ -533,8 +533,8 @@ First give only the chapter outline. After approval I will ask for each chapter 
       p.classList.toggle("online", ok);
     }
 
-    async function pingServer() {
-      const base = requireServer(); if (!base) return;
+    async function pingServer(silent = false) {
+      const base = silent ? apiBase() : requireServer(); if (!base) return;
       try {
         const r = await fetch(`${base}/health`, { headers: { "ngrok-skip-browser-warning": "true" } });
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
@@ -544,10 +544,10 @@ First give only the chapter outline. After approval I will ask for each chapter 
           document.getElementById("btnDownload").disabled = false;
           document.getElementById("renderMsg").textContent = data.state.last_message;
         }
-        toast("Связь с облачным сервером установлена!");
+        if (!silent) toast("Связь с облачным сервером установлена!");
       } catch (e) {
         setOnline(false, "● Нет связи");
-        toast("Не удалось подключиться: проверьте ссылку Colab");
+        if (!silent) toast("Не удалось подключиться: проверьте ссылку Colab");
       }
     }
 
@@ -823,7 +823,7 @@ First give only the chapter outline. After approval I will ask for each chapter 
           renderStepper();
           renderTextTools();
           updateOutputs();
-          if (state.serverUrl) pingServer();
+          if (state.serverUrl) pingServer(true);
         } else {
           toast("✅ Настройки загружены из Supabase!");
           location.reload();
@@ -831,6 +831,26 @@ First give only the chapter outline. After approval I will ask for each chapter 
       } catch (e) {
         if (!silent) toast("❌ Ошибка Supabase: " + e.message);
       }
+    }
+
+    async function sbPollServerUrl() {
+      try {
+        const key = state.sbKey || SB_DEFAULT_KEY;
+        const r = await fetch(`${SB_URL}/rest/v1/studio_settings?id=eq.default&select=server_url`, {
+          headers: sbHeaders(key)
+        });
+        if (!r.ok) return;
+        const rows = await r.json();
+        if (!rows || !rows.length || !rows[0].server_url) return;
+        const fresh = rows[0].server_url.trim().replace(/\/+$/, "");
+        if (fresh && fresh !== apiBase()) {
+          state.serverUrl = fresh;
+          saveState();
+          const el = document.getElementById("serverUrl");
+          if (el) el.value = fresh;
+        }
+        if (fresh) pingServer(true);
+      } catch (e) { /* тихо ждём следующий круг */ }
     }
 
     function bindInputs() {
@@ -855,7 +875,7 @@ First give only the chapter outline. After approval I will ask for each chapter 
         try { await navigator.clipboard.writeText(document.getElementById(b.dataset.copy).textContent); toast("Скопировано"); } catch {}
       }));
 
-      document.getElementById("btnPing").addEventListener("click", pingServer);
+      document.getElementById("btnPing").addEventListener("click", () => pingServer(false));
       document.getElementById("btnSbSave").addEventListener("click", sbSave);
       document.getElementById("btnSbLoad").addEventListener("click", () => sbLoad(false));
       document.getElementById("btnGenScript").addEventListener("click", runScriptGen);
@@ -884,6 +904,7 @@ First give only the chapter outline. After approval I will ask for each chapter 
     bindInputs();
     goToStep(state.activeStep);
     sbLoad(true);
+    setInterval(sbPollServerUrl, 10000);
   </script>
 </body>
 </html>
