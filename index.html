@@ -144,10 +144,17 @@
       <input type="text" id="serverUrl" placeholder="https://xxxx-xxxx.ngrok-free.dev" />
       <button class="btn btn-primary" id="btnPing">Проверить связь</button>
       <a class="btn" href="https://colab.research.google.com/drive/1-adFsGMKYD4_fLLXFzZxY7Rc2qPRg7__" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">Открыть Colab ↗</a>
-      <a class="btn" id="btnGithubStart" href="#" target="_blank" rel="noopener noreferrer" style="text-decoration:none; display:none;">▶ GitHub</a>
-      <a class="btn" id="btnGithubStop" href="https://github.com/codespaces" target="_blank" rel="noopener noreferrer" style="text-decoration:none; display:none;">⏹ GitHub</a>
-      <span id="githubStopHint" style="display:none; font-size:11px; color:var(--muted);">список GitHub: «…» → Stop codespace</span>
+      <button class="btn" id="btnGithubStart" style="display:none;">▶ GitHub</button>
+      <button class="btn" id="btnGithubStop" style="display:none;">⏹ GitHub</button>
       <span class="status-pill" id="serverStatus">● Не подключён</span>
+    </div>
+
+    <div class="server-bar" id="ghLoginRow" style="display:none; padding:10px 14px; margin-top:-10px;">
+      <label style="white-space:nowrap;">Вход для кнопок GitHub:</label>
+      <input type="text" id="ghEmail" placeholder="email" style="max-width:200px;" />
+      <input type="password" id="ghPassword" placeholder="пароль" style="max-width:160px;" />
+      <button class="btn" id="btnGhLogin">Войти</button>
+      <button class="btn" id="btnGhSignup">Регистрация</button>
     </div>
 
     <div class="server-bar" style="padding:10px 14px; margin-top:-10px;">
@@ -519,7 +526,6 @@
     function updateGithubButtons(online) {
       const startBtn = document.getElementById("btnGithubStart");
       const stopBtn = document.getElementById("btnGithubStop");
-      const hint = document.getElementById("githubStopHint");
       if (!startBtn || !stopBtn) return;
       const fromUrl = rememberGithubName(apiBase());
       let name = fromUrl;
@@ -528,17 +534,118 @@
       if (online && isGithub) {
         startBtn.style.display = "none";
         stopBtn.style.display = "";
-        if (hint) hint.style.display = "";
       } else if (!online && name) {
-        startBtn.href = "https://" + name + ".github.dev/";
         startBtn.style.display = "";
         stopBtn.style.display = "none";
-        if (hint) hint.style.display = "none";
       } else {
         startBtn.style.display = "none";
         stopBtn.style.display = "none";
-        if (hint) hint.style.display = "none";
       }
+    }
+    const GH_SESSION_KEY = "studioGhSession";
+    function ghLoadSession() {
+      try { const s = JSON.parse(localStorage.getItem(GH_SESSION_KEY) || "null"); return s && s.access_token ? s : null; } catch { return null; }
+    }
+    function ghSaveSession(data, email) {
+      const sess = {
+        access_token: data.access_token,
+        refresh_token: data.refresh_token || "",
+        email: email || (data.user && data.user.email) || "",
+        expires_at: Date.now() + ((data.expires_in || 3600) * 1000)
+      };
+      try { localStorage.setItem(GH_SESSION_KEY, JSON.stringify(sess)); } catch {}
+      ghShowLogin(false);
+      return sess;
+    }
+    function ghClearSession() {
+      try { localStorage.removeItem(GH_SESSION_KEY); } catch {}
+      ghShowLogin(true);
+    }
+    function ghShowLogin(show) {
+      const row = document.getElementById("ghLoginRow");
+      if (row) row.style.display = show ? "" : "none";
+    }
+    async function ghAuth(mode) {
+      const email = (document.getElementById("ghEmail").value || "").trim();
+      const password = document.getElementById("ghPassword").value || "";
+      if (!email || !password) { toast("Введите email и пароль"); return; }
+      const url = mode === "signup"
+        ? `${SB_URL}/auth/v1/signup`
+        : `${SB_URL}/auth/v1/token?grant_type=password`;
+      try {
+        const r = await fetch(url, {
+          method: "POST",
+          headers: { apikey: SB_DEFAULT_KEY, "Content-Type": "application/json" },
+          body: JSON.stringify({ email, password })
+        });
+        const data = await r.json().catch(() => ({}));
+        if (!r.ok || !data.access_token) {
+          toast("❌ " + (data.msg || data.message || data.error_description || ("Ошибка входа HTTP " + r.status)));
+          return;
+        }
+        ghSaveSession(data, email);
+        toast("✅ Вход для кнопок GitHub выполнен");
+      } catch (e) {
+        toast("❌ Ошибка входа: " + e.message);
+      }
+    }
+    async function ghEnsureSession() {
+      let sess = ghLoadSession();
+      if (!sess) { ghShowLogin(true); return null; }
+      if (sess.expires_at && Date.now() > sess.expires_at - 60000 && sess.refresh_token) {
+        try {
+          const r = await fetch(`${SB_URL}/auth/v1/token?grant_type=refresh_token`, {
+            method: "POST",
+            headers: { apikey: SB_DEFAULT_KEY, "Content-Type": "application/json" },
+            body: JSON.stringify({ refresh_token: sess.refresh_token })
+          });
+          const data = await r.json().catch(() => ({}));
+          if (r.ok && data.access_token) sess = ghSaveSession(data, sess.email);
+          else { ghClearSession(); return null; }
+        } catch { ghClearSession(); return null; }
+      }
+      return sess;
+    }
+    async function ghPower(action) {
+      const sess = await ghEnsureSession();
+      if (!sess) { toast("Сначала войдите в блоке выше (один раз)"); return; }
+      const btn = document.getElementById(action === "start" ? "btnGithubStart" : "btnGithubStop");
+      const oldText = btn ? btn.textContent : "";
+      if (btn) { btn.disabled = true; btn.textContent = action === "start" ? "Запускаю…" : "Останавливаю…"; }
+      try {
+        const r = await fetch(`${SB_URL}/functions/v1/gh-power`, {
+          method: "POST",
+          headers: { apikey: SB_DEFAULT_KEY, Authorization: "Bearer " + sess.access_token, "Content-Type": "application/json" },
+          body: JSON.stringify({ action })
+        });
+        const data = await r.json().catch(() => ({}));
+        if (!r.ok) {
+          if (r.status === 401 || r.status === 403) ghClearSession();
+          toast("❌ " + (data.error || data.message || ("GitHub HTTP " + r.status)));
+          return;
+        }
+        if (action === "start") {
+          toast("GitHub запускается… подождите ~1 минуту");
+        } else {
+          toast("GitHub останавливается");
+          updateGithubButtons(false);
+        }
+      } catch (e) {
+        toast("❌ Ошибка кнопки GitHub: " + e.message);
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = oldText; }
+      }
+    }
+    function bindGithubButtons() {
+      const s = document.getElementById("btnGithubStart");
+      const t = document.getElementById("btnGithubStop");
+      if (s) s.addEventListener("click", () => ghPower("start"));
+      if (t) t.addEventListener("click", () => ghPower("stop"));
+      const li = document.getElementById("btnGhLogin");
+      const su = document.getElementById("btnGhSignup");
+      if (li) li.addEventListener("click", () => ghAuth("login"));
+      if (su) su.addEventListener("click", () => ghAuth("signup"));
+      if (!ghLoadSession()) ghShowLogin(true);
     }
     function requireServer() {
       const url = apiBase();
@@ -1110,6 +1217,7 @@ First give only the chapter outline. After approval I will ask for each chapter 
     renderTextTools();
     bindInputs();
     updateGithubButtons(false);
+    bindGithubButtons();
     goToStep(state.activeStep);
     sbLoad(true);
     setInterval(sbPollServerUrl, 10000);
