@@ -144,6 +144,9 @@
       <input type="text" id="serverUrl" placeholder="https://xxxx-xxxx.ngrok-free.dev" />
       <button class="btn btn-primary" id="btnPing">Проверить связь</button>
       <a class="btn" href="https://colab.research.google.com/drive/1-adFsGMKYD4_fLLXFzZxY7Rc2qPRg7__" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">Открыть Colab ↗</a>
+      <a class="btn" id="btnGithubStart" href="#" target="_blank" rel="noopener noreferrer" style="text-decoration:none; display:none;">▶ GitHub</a>
+      <a class="btn" id="btnGithubStop" href="https://github.com/codespaces" target="_blank" rel="noopener noreferrer" style="text-decoration:none; display:none;">⏹ GitHub</a>
+      <span id="githubStopHint" style="display:none; font-size:11px; color:var(--muted);">список GitHub: «…» → Stop codespace</span>
       <span class="status-pill" id="serverStatus">● Не подключён</span>
     </div>
 
@@ -498,6 +501,45 @@
     function apiBase() {
       return (state.serverUrl || "").trim().replace(/\/+$/, "");
     }
+    const GH_NAME_KEY = "studioGithubCodespaceName";
+    function githubCodespaceName(url) {
+      try {
+        const host = new URL((url || "").trim()).host;
+        const suffix = "-8000.app.github.dev";
+        if (!host.endsWith(suffix)) return "";
+        const name = host.slice(0, -suffix.length);
+        return /^[a-z0-9][a-z0-9-]*$/.test(name) ? name : "";
+      } catch { return ""; }
+    }
+    function rememberGithubName(url) {
+      const name = githubCodespaceName(url);
+      if (name) { try { localStorage.setItem(GH_NAME_KEY, name); } catch {} }
+      return name;
+    }
+    function updateGithubButtons(online) {
+      const startBtn = document.getElementById("btnGithubStart");
+      const stopBtn = document.getElementById("btnGithubStop");
+      const hint = document.getElementById("githubStopHint");
+      if (!startBtn || !stopBtn) return;
+      const fromUrl = rememberGithubName(apiBase());
+      let name = fromUrl;
+      if (!name) { try { name = localStorage.getItem(GH_NAME_KEY) || ""; } catch {} }
+      const isGithub = !!fromUrl;
+      if (online && isGithub) {
+        startBtn.style.display = "none";
+        stopBtn.style.display = "";
+        if (hint) hint.style.display = "";
+      } else if (!online && name) {
+        startBtn.href = "https://" + name + ".github.dev/";
+        startBtn.style.display = "";
+        stopBtn.style.display = "none";
+        if (hint) hint.style.display = "none";
+      } else {
+        startBtn.style.display = "none";
+        stopBtn.style.display = "none";
+        if (hint) hint.style.display = "none";
+      }
+    }
     function requireServer() {
       const url = apiBase();
       if (!url) { toast("Сначала вставьте адрес облачного сервера вверху!"); return null; }
@@ -609,6 +651,7 @@ First give only the chapter outline. After approval I will ask for each chapter 
       const p = document.getElementById("serverStatus");
       p.textContent = text;
       p.classList.toggle("online", ok);
+      updateGithubButtons(ok);
     }
 
     async function pingServer(silent = false) {
@@ -1066,6 +1109,7 @@ First give only the chapter outline. After approval I will ask for each chapter 
     renderStepper();
     renderTextTools();
     bindInputs();
+    updateGithubButtons(false);
     goToStep(state.activeStep);
     sbLoad(true);
     setInterval(sbPollServerUrl, 10000);
