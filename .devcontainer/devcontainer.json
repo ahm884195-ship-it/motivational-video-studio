@@ -3,7 +3,9 @@
   "build": {
     "dockerfile": "Dockerfile"
   },
-  "forwardPorts": [8000],
+  "forwardPorts": [
+    8000
+  ],
   "portsAttributes": {
     "8000": {
       "label": "Studio Server",
@@ -11,7 +13,7 @@
       "visibility": "public"
     }
   },
-  "postCreateCommand": "pip install -q -r requirements.txt",
+  "postCreateCommand": "sudo pip install -q -r requirements.txt",
   "postStartCommand": "bash start.sh",
   "remoteUser": "vscode"
 }
