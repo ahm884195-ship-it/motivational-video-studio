@@ -83,6 +83,71 @@ def create_fallback_slide():
     return [fallback]
 
 
+
+def _measure_mean_volume(path: Path):
+    try:
+        r = subprocess.run(
+            ["ffmpeg", "-i", str(path), "-af", "volumedetect", "-f", "null", "-"],
+            capture_output=True, text=True, timeout=180,
+        )
+        for line in (r.stderr or "").splitlines():
+            if "mean_volume:" in line:
+                return float(line.split("mean_volume:")[1].split("dB")[0].strip())
+    except Exception:
+        return None
+    return None
+
+
+def _normalize_music_file() -> None:
+    tmp = MUSIC_FILE.parent / "music_norm.mp3"
+    try:
+        subprocess.run([
+            "ffmpeg", "-y", "-i", str(MUSIC_FILE),
+            "-af", "loudnorm=I=-16:TP=-1.5:LRA=11",
+            "-c:a", "libmp3lame", "-b:a", "192k", str(tmp),
+        ], check=True, capture_output=True, timeout=300)
+        if tmp.exists() and tmp.stat().st_size > 10000:
+            tmp.replace(MUSIC_FILE)
+    except Exception:
+        try:
+            tmp.unlink(missing_ok=True)
+        except Exception:
+            pass
+
+
+def _create_local_slide_png(index: int) -> Path:
+    import struct, zlib, binascii
+    w, h = 1280, 720
+    palettes = [
+        ((27, 42, 74), (11, 18, 36)),
+        ((36, 59, 47), (13, 26, 20)),
+        ((58, 35, 64), (24, 14, 30)),
+        ((64, 42, 28), (28, 18, 12)),
+        ((23, 50, 61), (9, 22, 30)),
+        ((45, 31, 51), (18, 12, 24)),
+    ]
+    top, bottom = palettes[index % len(palettes)]
+    SLIDES_DIR.mkdir(parents=True, exist_ok=True)
+    out = SLIDES_DIR / f"zz_local_{index:03d}.png"
+    raw = bytearray()
+    for y in range(h):
+        t = y / max(1, h - 1)
+        r = int(top[0] + (bottom[0] - top[0]) * t)
+        g = int(top[1] + (bottom[1] - top[1]) * t)
+        b = int(top[2] + (bottom[2] - top[2]) * t)
+        raw += b"\x00" + bytes((r, g, b)) * w
+    def chunk(typ, data):
+        c = struct.pack(">I", len(data)) + typ + data
+        c += struct.pack(">I", binascii.crc32(typ + data) & 0xFFFFFFFF)
+        return c
+    png = b"\x89PNG\r\n\x1a\n"
+    png += chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+    png += chunk(b"IDAT", zlib.compress(bytes(raw), 6))
+    png += chunk(b"IEND", b"")
+    out.write_bytes(png)
+    return out
+
+
 @app.get("/health")
 def health():
     return {"ok": True, "status": "online", "state": STATE}
@@ -422,61 +487,87 @@ class SlidesRequest(BaseModel):
 def prepare_slides(req: SlidesRequest):
     try:
         STATE["error"] = ""
-        for old in list_slides():
-            old.unlink(missing_ok=True)
-
+        SLIDES_DIR.mkdir(parents=True, exist_ok=True)
         api_key = (req.pixabay_api_key or os.environ.get("PIXABAY_API_KEY", "")).strip()
-        if not api_key:
-            slides = create_fallback_slide()
-            STATE["slides_count"] = len(slides)
-            STATE["last_message"] = "Ключ Pixabay не указан — создан чистый тёмный фон (1 слайд)."
-            return {"ok": True, "count": len(slides), "mode": "fallback", "message": STATE["last_message"]}
-
         queries = [q.strip() for q in req.keywords.split(",") if q.strip()] or ["mountains dark"]
         target = max(1, min(100, int(req.count)))
         per_query = max(3, (target + len(queries) - 1) // len(queries))
         saved = []
-
-        for q in queries:
-            if len(saved) >= target:
-                break
-            resp = requests.get(
-                "https://pixabay.com/api/",
-                params={
-                    "key": api_key,
-                    "q": q,
-                    "image_type": "photo",
-                    "orientation": "horizontal",
-                    "min_width": 1280,
-                    "per_page": min(50, max(3, per_query)),
-                    "safesearch": "true",
-                },
-                timeout=30,
-            )
-            resp.raise_for_status()
-            for hit in resp.json().get("hits", []):
+        errors = []
+        tmp_dir = SLIDES_DIR.parent / "slides_incoming"
+        tmp_dir.mkdir(parents=True, exist_ok=True)
+        for old in tmp_dir.iterdir():
+            old.unlink(missing_ok=True)
+        if api_key:
+            for q in queries:
                 if len(saved) >= target:
                     break
-                url = hit.get("largeImageURL") or hit.get("webformatURL")
-                if not url:
+                try:
+                    resp = requests.get(
+                        "https://pixabay.com/api/",
+                        params={
+                            "key": api_key,
+                            "q": q,
+                            "image_type": "photo",
+                            "orientation": "horizontal",
+                            "min_width": 1280,
+                            "per_page": min(50, max(3, per_query)),
+                            "safesearch": "true",
+                        },
+                        timeout=30,
+                    )
+                    resp.raise_for_status()
+                    hits = resp.json().get("hits", []) or []
+                except Exception as e:
+                    errors.append(f"{q[:24]}: {e}")
                     continue
-                out = SLIDES_DIR / f"pixabay_{hit['id']}.jpg"
-                out.write_bytes(requests.get(url, timeout=30).content)
-                saved.append(out)
-                STATE["progress"] = int((len(saved) / target) * 100)
-                STATE["progress_label"] = f"Слайды: {len(saved)}/{target}"
-
-        if not saved:
-            saved = create_fallback_slide()
-
-        STATE["slides_count"] = len(saved)
-        STATE["last_message"] = f"Скачано слайдов с Pixabay: {len(saved)} шт."
-        return {"ok": True, "count": len(saved), "mode": "pixabay", "message": STATE["last_message"]}
+                for hit in hits:
+                    if len(saved) >= target:
+                        break
+                    url = hit.get("largeImageURL") or hit.get("webformatURL")
+                    if not url:
+                        continue
+                    try:
+                        data = requests.get(url, timeout=30).content
+                        if len(data) < 5000 or not (data[:2] == b"\xff\xd8" or data[:4] == b"\x89PNG"):
+                            continue
+                        out = tmp_dir / f"pixabay_{hit.get('id', len(saved))}.jpg"
+                        out.write_bytes(data)
+                        saved.append(out)
+                        STATE["progress"] = int((len(saved) / target) * 100)
+                        STATE["progress_label"] = f"Слайды: {len(saved)}/{target}"
+                    except Exception as e:
+                        errors.append(f"{q[:24]}: {e}")
+                        continue
+        else:
+            errors.append("ключ Pixabay не указан")
+        for old in list_slides():
+            old.unlink(missing_ok=True)
+        final = []
+        for p in saved:
+            dest = SLIDES_DIR / p.name
+            p.replace(dest)
+            final.append(dest)
+        local_added = 0
+        idx = len(final)
+        while len(final) < target:
+            try:
+                final.append(_create_local_slide_png(idx))
+                local_added += 1
+            except Exception as e:
+                errors.append(f"локальный слайд: {e}")
+                break
+            idx += 1
+        if not final:
+            final = create_fallback_slide()
+        STATE["slides_count"] = len(final)
+        err_note = ("; ошибки: " + "; ".join(errors[:3])) if errors else ""
+        STATE["last_message"] = f"Слайдов готово: {len(final)} из {target} (фото {len(saved)}, локальных {local_added}){err_note}"
+        return {"ok": True, "count": len(final), "mode": "pixabay" if saved else "local", "message": STATE["last_message"]}
     except Exception as e:
         STATE["error"] = str(e)
         STATE["last_message"] = f"Ошибка слайдов: {e}"
         raise HTTPException(status_code=500, detail=str(e))
-
 
 @app.post("/api/slides/upload")
 async def upload_slides(files: list[UploadFile] = File(...)):
@@ -610,13 +701,16 @@ def generate_music(req: MusicGenRequest):
         _synthesize_ambient_wav(wav_tmp, req.mood, req.duration_sec, req.engine)
         subprocess.run([
             "ffmpeg", "-y", "-i", str(wav_tmp),
+            "-af", "loudnorm=I=-16:TP=-1.5:LRA=11",
             "-c:a", "libmp3lame", "-b:a", "192k",
             str(MUSIC_FILE),
         ], check=True)
         wav_tmp.unlink(missing_ok=True)
         STATE["music_uploaded"] = True
         mb = MUSIC_FILE.stat().st_size / (1024 * 1024)
-        STATE["last_message"] = f"Музыка сгенерирована ({req.engine} / {req.mood}, {req.duration_sec} сек, {mb:.2f} MB)"
+        mv = _measure_mean_volume(MUSIC_FILE)
+        mv_note = f", средняя громкость {mv:.1f} dB" if mv is not None else ""
+        STATE["last_message"] = f"Музыка сгенерирована ({req.engine} / {req.mood}, {req.duration_sec} сек, {mb:.2f} MB{mv_note})"
         return {"ok": True, "message": STATE["last_message"]}
     except Exception as e:
         STATE["error"] = str(e)
@@ -680,6 +774,7 @@ def search_music(req: MusicSearchRequest):
 
         data = requests.get(audio_url, timeout=60).content
         MUSIC_FILE.write_bytes(data)
+        _normalize_music_file()
         STATE["music_uploaded"] = True
         mb = len(data) / (1024 * 1024)
         STATE["last_message"] = f"Скачан трек ({req.source}): {title} ({mb:.2f} MB)"
@@ -729,13 +824,16 @@ def _render_worker(req: RenderRequest):
 
         # Сведение аудио
         if MUSIC_FILE.exists():
+            mv = _measure_mean_volume(MUSIC_FILE)
+            if mv is None or mv < -42.0:
+                raise RuntimeError(f"Музыка слишком тихая (средняя громкость {mv} dB) — перегенерируйте шаг 4.")
             vol = max(0.01, min(1.0, float(req.music_volume) / 100.0))
             cmd_audio = [
                 "ffmpeg", "-y",
                 "-i", str(AUDIO_FILE),
                 "-stream_loop", "-1", "-i", str(MUSIC_FILE),
                 "-filter_complex",
-                f"[1:a]volume={vol:.2f}[m];[0:a][m]amix=inputs=2:duration=first:dropout_transition=2[aout]",
+                f"[1:a]volume={vol:.2f}[m];[0:a][m]amix=inputs=2:duration=first:dropout_transition=2:normalize=0[aout]",
                 "-map", "[aout]",
                 "-t", f"{duration:.2f}",
                 "-c:a", "aac", "-b:a", "192k", str(MIXED_AUDIO),
